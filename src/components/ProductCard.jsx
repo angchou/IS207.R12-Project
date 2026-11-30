@@ -41,7 +41,7 @@ export default function ProductCard({ product, onCustomize }) {
               fill="var(--btn-secondary-default)"
               className="text-[var(--btn-secondary-default)]"
             />
-            {product.rating} ({product.review_count})
+            {Number(product.rating || 0).toFixed(1)} ({product.review_count ?? 0})
           </div>
         </div>
 
@@ -61,7 +61,7 @@ export default function ProductCard({ product, onCustomize }) {
             Starts from
           </span>
           <span className="text-2xl font-black text-[var(--btn-primary-default)]">
-            ${defaultSize ? defaultSize.price.toFixed(2) : "0.00"}
+            ${defaultSize ? Number(defaultSize.price).toFixed(2) : "0.00"}
           </span>
         </div>
 

@@ -1,60 +1,55 @@
 import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Search, SlidersHorizontal, Flame } from "lucide-react";
-// Import tái sử dụng components
 import ProductCard from "../../components/ProductCard";
 import CustomizerModal from "../../components/CustomizerModal";
 import CartDrawer from "../../components/CartDrawer";
-// Import Mock Data
-import { useAdminCatalogStore } from "../../store/useAdminCatalogStore";
-import { isVisibleToCustomer } from "../../components/productConstants";
-import { MOCK_CATEGORIES } from "../../data/mockData";
+import { useCatalogStore } from "../../store/useCatalogStore";
 
 export default function CustomerMenuPage() {
-  // Đọc danh mục từ URL để menu thả xuống trên thanh điều hướng hoạt động đồng bộ.
   const [searchParams, setSearchParams] = useSearchParams();
-  const categoryId = Number(searchParams.get("category") || 0);
-  const selectedCategory = MOCK_CATEGORIES.some(
-    (category) => category.category_id === categoryId,
-  ) ? categoryId : 0;
-  const setSelectedCategory = (id) =>
-    setSearchParams(id === 0 ? {} : { category: String(id) });
   const [searchQuery, setSearchQuery] = useState("");
-
-  // Chỉ giữ trạng thái mở/đóng ở trang; dữ liệu giỏ được quản lý chung trong store.
   const [isCartOpen, setIsCartOpen] = useState(false);
 
   const [selectedProductModal, setSelectedProductModal] = useState(null);
   const [modalSelectedSize, setModalSelectedSize] = useState(null);
   const [modalSelectedAddons, setModalSelectedAddons] = useState([]);
 
-  // Món và danh mục lấy từ store dùng chung với Admin (món UNAVAILABLE bị ẩn với khách)
-  const products = useAdminCatalogStore((s) => s.products);
-  const categories = useAdminCatalogStore((s) => s.productCategories);
+  const products = useCatalogStore((s) => s.products);
+  const categories = useCatalogStore((s) => s.categories);
+  const loading = useCatalogStore((s) => s.loading);
+  const error = useCatalogStore((s) => s.error);
+  const fetchCatalog = useCatalogStore((s) => s.fetchCatalog);
 
-  // Lọc sản phẩm
-  const filteredProducts = products
-    .filter(isVisibleToCustomer)
-    .filter((prod) => {
-      const matchesCategory =
-        selectedCategory === 0 || prod.category_id === selectedCategory;
-      const matchesSearch =
-        prod.product_name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (prod.description || "")
-          .toLowerCase()
-          .includes(searchQuery.toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
+  const categoryId = Number(searchParams.get("category") || 0);
+  const selectedCategory = categories.some(
+    (category) => category.category_id === categoryId,
+  )
+    ? categoryId
+    : 0;
+
+  const setSelectedCategory = (id) =>
+    setSearchParams(id === 0 ? {} : { category: String(id) });
+
+  const filteredProducts = products.filter((prod) => {
+    const matchesCategory =
+      selectedCategory === 0 || prod.category_id === selectedCategory;
+    const query = searchQuery.trim().toLowerCase();
+    const matchesSearch =
+      query === "" ||
+      prod.product_name.toLowerCase().includes(query) ||
+      (prod.description || "").toLowerCase().includes(query);
+    return matchesCategory && matchesSearch;
+  });
 
   const openCustomizer = (product) => {
     setSelectedProductModal(product);
-    setModalSelectedSize(product.sizes[0]);
+    setModalSelectedSize(product.sizes?.[0] ?? null);
     setModalSelectedAddons([]);
   };
 
   return (
     <div className="min-h-screen font-sans text-[var(--text-primary)] selection:bg-[var(--btn-primary-default)] selection:text-[var(--text-inverse)]">
-      {/* Banner đầu trang */}
       <div className="bg-[var(--bg-dark)] relative overflow-hidden py-12 lg:py-20">
         <div className="absolute inset-0 opacity-10 bg-[url('https://images.unsplash.com/photo-1550547660-d9450f859349?auto=format&fit=crop&w=1920&q=80')] bg-cover bg-center"></div>
         <div className="relative z-10 max-w-7xl mx-auto px-4 text-center">
@@ -71,7 +66,6 @@ export default function CustomerMenuPage() {
         </div>
       </div>
 
-      {/* Main Menu Layout */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 lg:py-14 flex flex-col md:flex-row gap-8">
         <aside className="w-full md:w-64 flex-shrink-0">
           <div className="sticky top-[100px] bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-5 shadow-[var(--shadow-sm)]">
@@ -90,7 +84,7 @@ export default function CustomerMenuPage() {
                   <button
                     key={cat.category_id}
                     onClick={() => setSelectedCategory(cat.category_id)}
-                    className={`w-full text-left px-4 py-3 rounded-md text-sm font-bold uppercase transition-all ${
+                    className={`w-full text-left px-4 py-3 rounded-md text-sm font-bold uppercase transition-all cursor-pointer ${
                       isActive
                         ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] shadow-[var(--shadow-md)]"
                         : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)]"
@@ -104,9 +98,20 @@ export default function CustomerMenuPage() {
           </div>
         </aside>
 
-        {/* Product Grid Area */}
         <main className="flex-1">
-          {/* Search Bar */}
+          {error && (
+            <div className="mb-6 border-2 border-[var(--status-error)] bg-[var(--bg-badge-discount)] p-4 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-bold text-[var(--status-error)]">{error}</p>
+              <button
+                type="button"
+                onClick={() => fetchCatalog(true)}
+                className="rounded-full bg-[var(--btn-primary-default)] px-4 py-2 text-xs font-bold uppercase text-[var(--text-inverse)] cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           <div className="mb-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <h2 className="text-2xl font-black uppercase tracking-tight text-[var(--text-primary)]">
               {categories.find((c) => c.category_id === selectedCategory)
@@ -128,8 +133,16 @@ export default function CustomerMenuPage() {
             </div>
           </div>
 
-          {/* Grid */}
-          {filteredProducts.length === 0 ? (
+          {loading && products.length === 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {[1, 2, 3, 4, 5, 6].map((idx) => (
+                <div
+                  key={idx}
+                  className="h-96 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
+                />
+              ))}
+            </div>
+          ) : filteredProducts.length === 0 ? (
             <div className="text-center py-20 bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-light)] rounded-xl">
               <p className="text-xl font-black text-[var(--text-secondary)] uppercase mb-2">
                 No items found
@@ -142,7 +155,7 @@ export default function CustomerMenuPage() {
                   setSelectedCategory(0);
                   setSearchQuery("");
                 }}
-                className="mt-6 px-6 py-2.5 bg-[var(--bg-subtle)] text-[var(--btn-primary-default)] font-bold text-xs uppercase rounded-full hover:bg-[var(--bg-main)] transition-colors"
+                className="mt-6 px-6 py-2.5 bg-[var(--bg-subtle)] text-[var(--btn-primary-default)] font-bold text-xs uppercase rounded-full hover:bg-[var(--bg-main)] transition-colors cursor-pointer"
               >
                 Clear Filters
               </button>
@@ -161,7 +174,6 @@ export default function CustomerMenuPage() {
         </main>
       </div>
 
-      {/* Modals & Drawers */}
       {selectedProductModal && (
         <CustomizerModal
           product={selectedProductModal}
@@ -174,9 +186,7 @@ export default function CustomerMenuPage() {
         />
       )}
 
-      {isCartOpen && (
-        <CartDrawer onClose={() => setIsCartOpen(false)} />
-      )}
+      {isCartOpen && <CartDrawer onClose={() => setIsCartOpen(false)} />}
     </div>
   );
 }

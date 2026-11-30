@@ -1,72 +1,89 @@
 import { create } from "zustand";
-import { createJSONStorage, persist } from "zustand/middleware";
-import { createDemoOrder } from "../utils/demoCheckout.js";
 import {
-  belongsToAccount,
-  createStatusEvent,
-  getLatestStatus,
-  ORDER_STATUS,
-} from "../utils/orderHistory.js";
+  cancelOrderApi,
+  fetchOrdersApi,
+  placeOrderApi,
+  rateOrderApi,
+} from "../api/customerApi";
+import { useAuthStore } from "./useAuthStore";
+import { useCartStore } from "./useCartStore";
+import { useCatalogStore } from "./useCatalogStore";
 
-export const useOrderStore = create(
-  persist(
-    (set, get) => ({
-      orders: [],
-      nextOrderId: 100001,
+export const useOrderStore = create((set, get) => ({
+  orders: [],
+  loading: false,
+  error: null,
 
-      // Checkout lưu đơn PENDING trước khi xóa giỏ. Thông tin liên hệ chỉ
-      // hiển thị trên biên nhận; lịch sử lưu phần cần thiết để xem lại đơn.
-      placeDemoOrder: (cart, shipping, accountId) => {
-        const { orders, nextOrderId } = get();
-        const receipt = createDemoOrder(cart, shipping, accountId, nextOrderId);
-        const order = {
-          order_id: receipt.order_id,
-          account_id: receipt.account_id,
-          delivery_id: receipt.delivery_id,
-          payment_id: receipt.payment_id,
-          total: receipt.total,
-          details: receipt.details,
-          cancel_reason: null,
-          status_history: [createStatusEvent(receipt.order_id, ORDER_STATUS.PENDING)],
-        };
+  fetchOrders: async (params = {}) => {
+    const token = useAuthStore.getState().token;
+    if (!token) {
+      set({ orders: [], loading: false, error: null });
+      return [];
+    }
 
-        set({ orders: [order, ...orders], nextOrderId: nextOrderId + 1 });
-        return receipt;
-      },
+    set({ loading: true, error: null });
+    try {
+      const response = await fetchOrdersApi(params);
+      const list = Array.isArray(response?.data) ? response.data : [];
+      set({ orders: list, loading: false, error: null });
+      return list;
+    } catch (err) {
+      const message =
+        err.response?.data?.message || "Failed to load your order history.";
+      set({ loading: false, error: message });
+      return get().orders;
+    }
+  },
 
-      // Kiểm tra lại chủ đơn và trạng thái mới nhất ngay khi xác nhận hủy.
-      cancelOrder: (orderId, accountId, reason) => {
-        const { orders } = get();
-        const order = orders.find((item) => item.order_id === orderId);
-        if (
-          !order ||
-          !belongsToAccount(order, accountId) ||
-          getLatestStatus(order) !== ORDER_STATUS.PENDING.status_name
-        ) {
-          return false;
-        }
+  placeOrder: async (payload) => {
+    const response = await placeOrderApi(payload);
+    const createdOrder = response.data;
 
-        const cancelledOrder = {
-          ...order,
-          cancel_reason: reason.trim().slice(0, 255) || null,
-          status_history: [
-            ...order.status_history,
-            createStatusEvent(orderId, ORDER_STATUS.CANCELLED),
-          ],
-        };
+    if (typeof response.user_point === "number") {
+      useAuthStore.getState().updateUserPoint(response.user_point);
+    }
 
-        set({ orders: orders.map((item) => item === order ? cancelledOrder : item) });
-        return true;
-      },
-    }),
-    {
-      // Lịch sử demo còn sau khi tải lại trên cùng trình duyệt.
-      name: "food-demo-orders",
-      storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({
-        orders: state.orders,
-        nextOrderId: state.nextOrderId,
-      }),
-    },
-  ),
-);
+    await useCartStore.getState().clearCart(true);
+
+    set((state) => ({
+      orders: [createdOrder, ...state.orders.filter((o) => o.order_id !== createdOrder.order_id)],
+    }));
+
+    return createdOrder;
+  },
+
+  cancelOrder: async (orderId, reason) => {
+    const response = await cancelOrderApi(orderId, reason);
+    const updatedOrder = response.data;
+
+    if (typeof response.user_point === "number") {
+      useAuthStore.getState().updateUserPoint(response.user_point);
+    }
+
+    set((state) => ({
+      orders: state.orders.map((order) =>
+        order.order_id === orderId ? updatedOrder : order,
+      ),
+    }));
+
+    return updatedOrder;
+  },
+
+  rateOrder: async (orderId, rating) => {
+    const response = await rateOrderApi(orderId, rating);
+    const updatedOrder = response.data;
+
+    set((state) => ({
+      orders: state.orders.map((order) =>
+        order.order_id === orderId ? updatedOrder : order,
+      ),
+    }));
+
+    // Refresh catalog so updated product/combo average ratings appear immediately.
+    useCatalogStore.getState().fetchCatalog(true).catch(() => {});
+
+    return updatedOrder;
+  },
+
+  reset: () => set({ orders: [], loading: false, error: null }),
+}));

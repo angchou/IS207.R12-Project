@@ -1,36 +1,25 @@
-// Các mã demo đại diện cho bảng STATUS; giao diện dùng tên để đối chiếu.
+// Maps database STATUS table names to customer-facing display labels.
 export const ORDER_STATUS = {
   PENDING: { status_id: 1, status_name: "PENDING", label: "Pending" },
   PREPARING: { status_id: 2, status_name: "PREPARING", label: "Preparing" },
-  DELIVERING: { status_id: 3, status_name: "DELIVERING", label: "Out for delivery" },
-  DELIVERED: { status_id: 4, status_name: "DELIVERED", label: "Delivered" },
-  CANCELLED: { status_id: 5, status_name: "CANCELLED", label: "Cancelled" },
+  "IN TRANSIT": { status_id: 3, status_name: "IN TRANSIT", label: "Out for delivery" },
+  COMPLETED: { status_id: 4, status_name: "COMPLETED", label: "Completed" },
+  CANCELED: { status_id: 5, status_name: "CANCELED", label: "Canceled" },
 };
 
 export const DELIVERY_STEPS = [
   { status: ORDER_STATUS.PENDING, title: "Order placed" },
   { status: ORDER_STATUS.PREPARING, title: "Preparing" },
-  { status: ORDER_STATUS.DELIVERING, title: "Out for delivery" },
-  { status: ORDER_STATUS.DELIVERED, title: "Delivered" },
+  { status: ORDER_STATUS["IN TRANSIT"], title: "Out for delivery" },
+  { status: ORDER_STATUS.COMPLETED, title: "Completed" },
 ];
 
-// Mỗi lần đổi trạng thái, ghi thêm một mốc theo ORDER_STATUS.
-export function createStatusEvent(orderId, status, createdAt = new Date().toISOString()) {
-  return {
-    order_id: orderId,
-    status_id: status.status_id,
-    status_name: status.status_name,
-    created_at: createdAt,
-  };
-}
-
 export function getLatestStatus(order) {
-  // Các mốc được lưu theo thứ tự phát sinh; lấy mốc cuối để xét điều kiện hủy.
-  return order.status_history.at(-1)?.status_name;
-}
-
-export function belongsToAccount(order, accountId) {
-  return String(order.account_id) === String(accountId);
+  if (order?.current_status) {
+    return String(order.current_status).toUpperCase();
+  }
+  const latest = order?.status_history?.at(-1)?.status_name;
+  return latest ? String(latest).toUpperCase() : "PENDING";
 }
 
 const orderDateFormatter = new Intl.DateTimeFormat("en-US", {
@@ -38,6 +27,9 @@ const orderDateFormatter = new Intl.DateTimeFormat("en-US", {
   timeStyle: "short",
 });
 
-export function formatOrderDate(isoDate) {
-  return orderDateFormatter.format(new Date(isoDate));
+export function formatOrderDate(dateString) {
+  if (!dateString) return "";
+  const parsed = new Date(dateString);
+  if (Number.isNaN(parsed.getTime())) return String(dateString);
+  return orderDateFormatter.format(parsed);
 }

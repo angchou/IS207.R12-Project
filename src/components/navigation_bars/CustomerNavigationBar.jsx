@@ -1,27 +1,50 @@
 import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Menu as MenuIcon,
   ShoppingCart,
   User,
+  LogOut,
   X,
   Flame,
   ChevronDown,
+  Coins,
 } from "lucide-react";
-import { MOCK_CATEGORIES } from "../../data/mockData";
+import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
+import { useCatalogStore } from "../../store/useCatalogStore";
+import { useOrderStore } from "../../store/useOrderStore";
 import { getCartItemCount } from "../../utils/cart";
 
 export default function CustomerNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // Đường dẫn và số món luôn cập nhật khi chuyển trang hoặc sửa giỏ hàng.
   const { pathname: currentPath } = useLocation();
+  const navigate = useNavigate();
+
+  const categories = useCatalogStore((state) => state.categories);
   const cart = useCartStore((state) => state.cart);
+  const clearCart = useCartStore((state) => state.clearCart);
+  const resetOrders = useOrderStore((state) => state.reset);
+  const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.token);
+  const logout = useAuthStore((state) => state.logout);
+
   const itemCount = getCartItemCount(cart);
+  const isLoggedIn = Boolean(token && user);
+
+  const handleLogout = async () => {
+    await logout();
+    await clearCart(true);
+    resetOrders();
+    setIsMobileMenuOpen(false);
+    navigate("/home");
+  };
 
   const getDesktopLinkStyle = (path) => {
     const isActive =
-      currentPath === path || (path !== "/" && currentPath.startsWith(path));
+      currentPath === path ||
+      (path === "/home" && currentPath === "/") ||
+      (path !== "/" && currentPath.startsWith(path));
     return isActive
       ? "text-[var(--btn-primary-default)] font-bold border-b-2 border-[var(--btn-primary-default)] h-full flex items-center"
       : "text-[var(--text-secondary)] hover:text-[var(--btn-primary-default)] font-semibold h-full flex items-center transition-colors";
@@ -29,7 +52,9 @@ export default function CustomerNavigationBar() {
 
   const getMobileLinkStyle = (path) => {
     const isActive =
-      currentPath === path || (path !== "/" && currentPath.startsWith(path));
+      currentPath === path ||
+      (path === "/home" && currentPath === "/") ||
+      (path !== "/" && currentPath.startsWith(path));
     return isActive
       ? "text-[var(--btn-primary-default)] font-bold block px-3 py-3 bg-[var(--bg-subtle)] rounded-full"
       : "text-[var(--text-secondary)] font-semibold block px-3 py-3 hover:bg-[var(--bg-main)] rounded-full transition-colors";
@@ -39,7 +64,8 @@ export default function CustomerNavigationBar() {
     <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] border-[var(--border-light)] transition-all duration-300">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-[72px]">
-          <Link onClick={() => setIsMobileMenuOpen(false)}
+          <Link
+            onClick={() => setIsMobileMenuOpen(false)}
             to="/home"
             className="flex items-center gap-2 cursor-pointer group"
           >
@@ -54,12 +80,17 @@ export default function CustomerNavigationBar() {
 
           {/* Desktop Links */}
           <div className="hidden md:flex items-center space-x-8 h-full">
-            <Link onClick={() => setIsMobileMenuOpen(false)} to="/home" className={getDesktopLinkStyle("/home")}>
+            <Link
+              onClick={() => setIsMobileMenuOpen(false)}
+              to="/home"
+              className={getDesktopLinkStyle("/home")}
+            >
               Home
             </Link>
 
             <div className="relative group h-full flex items-center">
-              <Link onClick={() => setIsMobileMenuOpen(false)}
+              <Link
+                onClick={() => setIsMobileMenuOpen(false)}
                 to="/menu"
                 className={`${getDesktopLinkStyle("/menu")} gap-1`}
               >
@@ -71,10 +102,11 @@ export default function CustomerNavigationBar() {
               </Link>
 
               <div className="absolute top-full left-0 w-56 bg-[var(--bg-surface)] border border-[var(--border-light)] shadow-[var(--shadow-lg)] opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 group-focus-within:translate-y-0 z-50 overflow-hidden">
-                {MOCK_CATEGORIES.map((cat) => (
-                  <Link onClick={() => setIsMobileMenuOpen(false)}
+                {categories.map((cat) => (
+                  <Link
+                    onClick={() => setIsMobileMenuOpen(false)}
                     key={cat.category_id}
-                    to={`/menu?category=${cat.category_id}`}
+                    to={cat.category_id === 0 ? "/menu" : `/menu?category=${cat.category_id}`}
                     className="block px-5 py-3 text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] border-b border-[var(--border-light)] last:border-0 transition-colors"
                   >
                     {cat.category_name}
@@ -90,26 +122,62 @@ export default function CustomerNavigationBar() {
             >
               Orders
             </Link>
+
+            <Link
+              to="/rating"
+              aria-current={currentPath === "/rating" ? "page" : undefined}
+              className={getDesktopLinkStyle("/rating")}
+            >
+              Ratings
+            </Link>
           </div>
 
-          <div className="flex items-center gap-5">
-            {/* Dùng Link để mở giỏ thật; huy hiệu lấy tổng số lượng từ store chung. */}
-            <Link onClick={() => setIsMobileMenuOpen(false)}
+          <div className="flex items-center gap-4">
+            <Link
+              onClick={() => setIsMobileMenuOpen(false)}
               to="/cart"
               aria-label={`Shopping cart, ${itemCount} ${itemCount === 1 ? "item" : "items"}`}
               aria-current={currentPath === "/cart" ? "page" : undefined}
               className="relative rounded-full p-2 text-[var(--text-secondary)] transition-colors hover:text-[var(--btn-primary-default)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
             >
               <ShoppingCart size={24} aria-hidden="true" />
-              <span aria-hidden="true" className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[var(--bg-surface)] bg-[var(--btn-secondary-default)] px-1 text-[10px] font-bold text-[var(--text-inverse)] shadow-[var(--shadow-sm)]">
+              <span
+                aria-hidden="true"
+                className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-[var(--bg-surface)] bg-[var(--btn-secondary-default)] px-1 text-[10px] font-bold text-[var(--text-inverse)] shadow-[var(--shadow-sm)]"
+              >
                 {itemCount > 99 ? "99+" : itemCount}
               </span>
             </Link>
 
-            <Link onClick={() => setIsMobileMenuOpen(false)} to="/auth/login" className="hidden md:flex items-center gap-2 px-5 py-2.5 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] rounded-full font-bold transition-all shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
+            {isLoggedIn ? (
+              <div className="hidden md:flex items-center gap-3">
+                <div className="flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]">
+                  <User size={15} className="text-[var(--btn-primary-default)]" />
+                  <span>{user.username}</span>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-black text-[var(--btn-secondary-default)]">
+                    <Coins size={12} />
+                    {user.point ?? 0} pts
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-divider)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+                >
+                  <LogOut size={15} />
+                  <span>Logout</span>
+                </button>
+              </div>
+            ) : (
+              <Link
+                onClick={() => setIsMobileMenuOpen(false)}
+                to="/auth/login"
+                className="hidden md:flex items-center gap-2 px-5 py-2.5 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] rounded-full font-bold transition-all shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+              >
                 <User size={18} />
                 <span>Login</span>
               </Link>
+            )}
 
             <button
               className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none"
@@ -127,12 +195,23 @@ export default function CustomerNavigationBar() {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div id="customer-mobile-menu" className="md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0">
+        <div
+          id="customer-mobile-menu"
+          className="md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0"
+        >
           <div className="flex flex-col px-4 pt-2 pb-6 space-y-3">
-            <Link onClick={() => setIsMobileMenuOpen(false)} to="/home" className={getMobileLinkStyle("/home")}>
+            <Link
+              onClick={() => setIsMobileMenuOpen(false)}
+              to="/home"
+              className={getMobileLinkStyle("/home")}
+            >
               Home
             </Link>
-            <Link onClick={() => setIsMobileMenuOpen(false)} to="/menu" className={getMobileLinkStyle("/menu")}>
+            <Link
+              onClick={() => setIsMobileMenuOpen(false)}
+              to="/menu"
+              className={getMobileLinkStyle("/menu")}
+            >
               Menu
             </Link>
             <Link
@@ -143,10 +222,40 @@ export default function CustomerNavigationBar() {
             >
               Orders
             </Link>
+            <Link
+              to="/rating"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={currentPath === "/rating" ? "page" : undefined}
+              className={getMobileLinkStyle("/rating")}
+            >
+              Ratings
+            </Link>
             <hr className="border-[var(--border-light)] my-2" />
-            <Link onClick={() => setIsMobileMenuOpen(false)} to="/auth/login" className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] rounded-full font-bold transition-colors">
+            {isLoggedIn ? (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between rounded-full bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-bold text-[var(--text-primary)]">
+                  <span>{user.username}</span>
+                  <span className="text-xs font-black text-[var(--btn-secondary-default)]">
+                    {user.point ?? 0} pts
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)]"
+                >
+                  <LogOut size={18} /> Logout
+                </button>
+              </div>
+            ) : (
+              <Link
+                onClick={() => setIsMobileMenuOpen(false)}
+                to="/auth/login"
+                className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] rounded-full font-bold transition-colors"
+              >
                 <User size={18} /> Login
               </Link>
+            )}
           </div>
         </div>
       )}

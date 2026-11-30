@@ -39,6 +39,7 @@ function App() {
       </Route>
 
       <Route path="" element={<CustomerLayout />}>
+        <Route index element={<CustomerHomePage />} />
         <Route path="home" element={<CustomerHomePage />} />
         <Route path="menu" element={<CustomerMenuPage />} />
         <Route path="cart" element={<CustomerCartPage />} />

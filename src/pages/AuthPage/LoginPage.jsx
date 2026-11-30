@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeClosed } from "lucide-react";
 import { loginApi } from "../../api/authApi";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useCartStore } from "../../store/useCartStore";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -11,7 +12,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const syncGuestCart = useCartStore((state) => state.syncGuestCart);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -23,20 +26,19 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      // 1. Gọi API login tách riêng từ authApi.js
       const data = await loginApi(formData);
       const { access_token, user } = data;
 
-      // 2. Lưu user và token vào Zustand & localStorage
       setAuth(user, access_token);
 
-      // 3. Phân luồng điều hướng trang theo Role
       if (user.role_name === "Admin") {
-        navigate("/admin");
+        navigate("/admin/home");
       } else if (user.role_name === "Shipper") {
         navigate("/shipper");
       } else {
-        navigate("/");
+        await syncGuestCart();
+        const redirect = searchParams.get("redirect");
+        navigate(redirect && redirect.startsWith("/") ? redirect : "/home");
       }
     } catch (err) {
       setError(err.response?.data?.message || "Email or password incorrect.");

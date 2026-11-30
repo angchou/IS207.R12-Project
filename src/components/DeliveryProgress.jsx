@@ -18,8 +18,8 @@ export default function DeliveryProgress({ order }) {
       {/* Đường liền là đoạn đã qua, chấm động là đoạn đang đi tới mốc tiếp theo. */}
       <ol className="delivery-steps">
         {DELIVERY_STEPS.map(({ status, title }, index) => {
-          const event = order.status_history.findLast(
-            (entry) => entry.status_name === status.status_name,
+          const event = (order.status_history || []).findLast(
+            (entry) => String(entry.status_name || "").toUpperCase() === status.status_name,
           );
           const isComplete = index < currentIndex || currentIndex === DELIVERY_STEPS.length - 1;
           const isCurrent = index === currentIndex;

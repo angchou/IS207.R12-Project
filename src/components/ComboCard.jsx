@@ -40,10 +40,10 @@ export default function ComboCard({ combo, onAddCombo, isOrderable = true }) {
       <div className="p-5 pt-0 border-t border-[var(--border-light)] mt-auto flex items-center justify-between pt-4">
         <div>
           <span className="text-xs text-[var(--text-secondary)] opacity-75 line-through block font-medium">
-            ${combo.original_price.toFixed(2)}
+            ${Number(combo.original_price || 0).toFixed(2)}
           </span>
           <span className="text-2xl font-black text-[var(--btn-primary-default)]">
-            ${combo.price.toFixed(2)}
+            ${Number(combo.price || 0).toFixed(2)}
           </span>
         </div>
 
