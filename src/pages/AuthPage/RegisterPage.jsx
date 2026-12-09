@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, Link, useSearchParams } from "react-router-dom";
 import { Eye, EyeClosed } from "lucide-react";
 import { registerApi } from "../../api/authApi";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useCartStore } from "../../store/useCartStore";
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -19,7 +20,9 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const syncGuestCart = useCartStore((state) => state.syncGuestCart);
 
   const handleChange = (e) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -29,7 +32,6 @@ export default function RegisterPage() {
     e.preventDefault();
     setError("");
 
-    // 1. Kiểm tra mật khẩu nhập lại ở Client trước khi gọi API
     if (formData.password !== formData.password_confirmation) {
       setError("Passwords do not match.");
       return;
@@ -38,15 +40,14 @@ export default function RegisterPage() {
     setLoading(true);
 
     try {
-      // 2. Gọi API Register
       const data = await registerApi(formData);
       const { access_token, user } = data;
 
-      // 3. Lưu Auth State vào Zustand
       setAuth(user, access_token);
+      await syncGuestCart();
 
-      // 4. Đăng ký xong chuyển hướng thẳng về trang chủ Customer
-      navigate("/");
+      const redirect = searchParams.get("redirect");
+      navigate(redirect && redirect.startsWith("/") ? redirect : "/home");
     } catch (err) {
       setError(
         err.response?.data?.message || "Registration failed. Please try again.",
@@ -174,7 +175,7 @@ export default function RegisterPage() {
         <p className="text-center text-xs text-[var(--text-secondary)] mt-6">
           Already have an account?{" "}
           <Link
-            to="/login"
+            to="/auth/login"
             className="font-semibold text-[var(--btn-primary-default)] hover:underline"
           >
             Log in now!
