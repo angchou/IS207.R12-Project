@@ -1,13 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Menu as MenuIcon,
-  User,
   X,
   Flame,
   ChevronDown,
-  Bell,
   LogOut,
+  Shield,
 } from "lucide-react";
+import { useAuthStore } from "../../store/useAuthStore";
 
 const ADMIN_CATALOG_MENU = [
   { id: "products", name: "Products Management", path: "/admin/product" },
@@ -17,15 +18,18 @@ const ADMIN_CATALOG_MENU = [
 
 export default function AdminNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [currentPath, setCurrentPath] = useState("");
+  const { pathname: currentPath } = useLocation();
+  const navigate = useNavigate();
 
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setCurrentPath(window.location.pathname);
-    }
-  }, []);
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
 
-  // Nâng cấp: Cho phép truyền mảng các đường dẫn (paths) để highlight menu cha khi ở trang con
+  const handleLogout = async () => {
+    await logout();
+    setIsMobileMenuOpen(false);
+    navigate("/auth/login");
+  };
+
   const isPathActive = (path) => {
     if (Array.isArray(path)) {
       return path.some(
@@ -35,6 +39,7 @@ export default function AdminNavigationBar() {
     }
     return (
       currentPath === path ||
+      (path === "/admin/home" && currentPath === "/admin") ||
       (path !== "/admin" && currentPath.startsWith(path))
     );
   };
@@ -52,36 +57,40 @@ export default function AdminNavigationBar() {
   };
 
   return (
-    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface,#ffffff)] shadow-[var(--shadow-sm)] border-b border-[var(--border-light)] transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] border-b border-[var(--border-light)] transition-all duration-300">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
         <div className="flex justify-between items-center h-[72px]">
           {/* Logo */}
-          <a
-            href="/admin/home"
+          <Link
+            to="/admin/home"
+            onClick={() => setIsMobileMenuOpen(false)}
             className="flex items-center gap-2 cursor-pointer group"
           >
             <div className="p-2 bg-[var(--bg-subtle)] rounded-full group-hover:bg-[var(--bg-main)] transition-colors">
               <Flame size={28} className="text-[var(--btn-primary-default)]" />
             </div>
             <span className="font-black text-2xl tracking-tight text-[var(--text-primary)]">
-              Ditme
+              LogicFood
               <span className="text-[var(--btn-primary-default)]">Admin</span>
             </span>
-          </a>
+          </Link>
 
           {/* Desktop Links */}
           <div className="hidden md:flex items-center space-x-8 h-full">
-            <a
-              href="/admin/home"
+            <Link
+              to="/admin/home"
+              aria-current={isPathActive("/admin/home") ? "page" : undefined}
               className={getDesktopLinkStyle("/admin/home")}
             >
               Home
-            </a>
+            </Link>
 
             {/* Catalog Dropdown */}
             <div className="relative group h-full flex items-center">
-              <div
-                className={`cursor-pointer ${getDesktopLinkStyle([
+              <Link
+                to="/admin/product"
+                onClick={() => setIsMobileMenuOpen(false)}
+                className={`${getDesktopLinkStyle([
                   "/admin/product",
                   "/admin/combo",
                   "/admin/add_on",
@@ -92,56 +101,75 @@ export default function AdminNavigationBar() {
                   size={16}
                   className="group-hover:rotate-180 transition-transform duration-300"
                 />
-              </div>
+              </Link>
 
-              <div className="absolute top-full left-0 w-56 bg-[var(--bg-surface,#ffffff)] border border-[var(--border-light)] shadow-[var(--shadow-lg)] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 z-50 overflow-hidden rounded-b-md">
+              <div className="absolute top-full left-0 w-56 bg-[var(--bg-surface)] border border-[var(--border-light)] shadow-[var(--shadow-lg)] opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 group-focus-within:translate-y-0 z-50 overflow-hidden">
                 {ADMIN_CATALOG_MENU.map((item) => (
-                  <a
+                  <Link
                     key={item.id}
-                    href={item.path}
+                    to={item.path}
+                    onClick={() => setIsMobileMenuOpen(false)}
                     className="block px-5 py-3 text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] border-b border-[var(--border-light)] last:border-0 transition-colors"
                   >
                     {item.name}
-                  </a>
+                  </Link>
                 ))}
               </div>
             </div>
 
-            <a
-              href="/admin/setting"
+            <Link
+              to="/admin/setting"
+              aria-current={isPathActive("/admin/setting") ? "page" : undefined}
               className={getDesktopLinkStyle("/admin/setting")}
             >
               Settings
-            </a>
+            </Link>
 
-            <a
-              href="/admin/employee"
+            <Link
+              to="/admin/employee"
+              aria-current={
+                isPathActive("/admin/employee") ? "page" : undefined
+              }
               className={getDesktopLinkStyle("/admin/employee")}
             >
               Employees
-            </a>
+            </Link>
           </div>
 
           {/* Right Side Actions */}
-          <div className="flex items-center gap-5">
-            {/* Admin Profile / Logout */}
+          <div className="flex items-center gap-4">
             <div className="hidden md:flex items-center gap-3">
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-bold text-[var(--text-primary)]">
-                  John Doe
-                </span>
-                <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                  Admin
+              <div className="flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]">
+                <Shield
+                  size={15}
+                  className="text-[var(--btn-primary-default)]"
+                />
+                <span>{user?.username || "Admin"}</span>
+                <span className="inline-flex items-center rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-black text-[var(--btn-secondary-default)]">
+                  {user?.role_name || "Admin"}
                 </span>
               </div>
-              <button className="flex items-center justify-center p-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--btn-primary-hover)] hover:text-[var(--text-inverse,#ffffff)] text-[var(--text-primary)] rounded-full font-bold transition-all shadow-[var(--shadow-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
-                <LogOut size={18} />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-divider)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+              >
+                <LogOut size={15} />
+                <span>Logout</span>
               </button>
             </div>
 
             {/* Mobile Menu Toggle */}
             <button
-              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none"
+              type="button"
+              aria-label={
+                isMobileMenuOpen
+                  ? "Close navigation menu"
+                  : "Open navigation menu"
+              }
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="admin-mobile-menu"
+              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none cursor-pointer"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             >
               {isMobileMenuOpen ? <X size={28} /> : <MenuIcon size={28} />}
@@ -152,11 +180,19 @@ export default function AdminNavigationBar() {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div className="md:hidden bg-[var(--bg-surface,#ffffff)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0">
+        <div
+          id="admin-mobile-menu"
+          className="md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0"
+        >
           <div className="flex flex-col px-4 pt-2 pb-6 space-y-3">
-            <a href="/admin/home" className={getMobileLinkStyle("/admin/home")}>
+            <Link
+              to="/admin/home"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={isPathActive("/admin/home") ? "page" : undefined}
+              className={getMobileLinkStyle("/admin/home")}
+            >
               Home
-            </a>
+            </Link>
 
             <div className="text-[var(--text-secondary)] font-semibold block px-3 pt-2">
               Catalog Management
@@ -164,35 +200,61 @@ export default function AdminNavigationBar() {
 
             <div className="pl-4 border-l-2 border-[var(--border-light)] ml-3 space-y-2">
               {ADMIN_CATALOG_MENU.map((item) => (
-                <a
+                <Link
                   key={item.id}
-                  href={item.path}
+                  to={item.path}
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-current={isPathActive(item.path) ? "page" : undefined}
                   className={getMobileLinkStyle(item.path)}
                 >
                   {item.name}
-                </a>
+                </Link>
               ))}
             </div>
 
-            <a
-              href="/admin/setting"
+            <Link
+              to="/admin/setting"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={isPathActive("/admin/setting") ? "page" : undefined}
               className={getMobileLinkStyle("/admin/setting")}
             >
               Settings
-            </a>
+            </Link>
 
-            <a
-              href="/admin/employee"
+            <Link
+              to="/admin/employee"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={
+                isPathActive("/admin/employee") ? "page" : undefined
+              }
               className={getMobileLinkStyle("/admin/employee")}
             >
               Employees
-            </a>
+            </Link>
 
             <hr className="border-[var(--border-light)] my-2" />
 
-            <button className="w-full flex items-center justify-center gap-2 px-5 py-3 bg-[var(--bg-subtle)] hover:bg-[var(--bg-main)] text-[var(--text-primary)] rounded-full font-bold transition-colors">
-              <LogOut size={18} /> Log Out
-            </button>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between rounded-full bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-bold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-2">
+                  <Shield
+                    size={16}
+                    className="text-[var(--btn-primary-default)]"
+                  />
+                  {user?.username || "Admin"}
+                </span>
+                <span className="text-xs font-black text-[var(--btn-secondary-default)]">
+                  {user?.role_name || "Admin"}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+              >
+                <LogOut size={18} /> Logout
+              </button>
+            </div>
           </div>
         </div>
       )}

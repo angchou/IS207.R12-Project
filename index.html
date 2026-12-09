@@ -3,8 +3,60 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FOOD FRONTEND</title>
-    <link rel="icon" href="data:;" />
+    <title>LogicFood — Hot Burgers, Crispy Wings & Fast Delivery</title>
+    <meta
+      name="description"
+      content="Order hot smashed Angus burgers, crispy buttermilk fried chicken, stone-baked pizzas, and value combo boxes with 25-minute fast delivery."
+    />
+    <meta
+      name="keywords"
+      content="fast food delivery, smash burgers, crispy chicken, pizza combos, online food ordering"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#d9381e" />
+
+    <!-- Open Graph / Social SEO -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="LogicFood" />
+    <meta
+      property="og:title"
+      content="LogicFood — Hot Burgers, Crispy Wings & Fast Delivery"
+    />
+    <meta
+      property="og:description"
+      content="Fresh Angus beef burgers, crispy wings, and family combo deals delivered hot in 25 minutes. Earn 10 reward points per $1 spent."
+    />
+    <meta
+      property="og:image"
+      content="https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1200&q=80"
+    />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="LogicFood — Hot Burgers, Crispy Wings & Fast Delivery"
+    />
+    <meta
+      name="twitter:description"
+      content="Fresh Angus beef burgers, crispy wings, and family combo deals delivered hot in 25 minutes."
+    />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://images.unsplash.com" crossorigin />
+
+    <!-- Structured Data (Schema.org FastFoodRestaurant) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FastFoodRestaurant",
+        "name": "LogicFood",
+        "servesCuisine": ["American", "Burgers", "Fried Chicken", "Pizza"],
+        "priceRange": "$",
+        "openingHours": "Mo-Su 08:00-23:30",
+        "telephone": "1900-8888"
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

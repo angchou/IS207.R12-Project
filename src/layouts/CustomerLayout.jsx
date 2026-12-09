@@ -3,7 +3,7 @@ import { Outlet, useLocation } from "react-router-dom";
 import patternImg from "../assets/background/login-pattern.png";
 
 import CustomerNavigationBar from "../components/navigation_bars/CustomerNavigationBar";
-import Footer from "../components/Footer";
+import Footer from "../components/common/Footer";
 import { useAuthStore } from "../store/useAuthStore";
 import { useCartStore } from "../store/useCartStore";
 import { useCatalogStore } from "../store/useCatalogStore";
@@ -12,6 +12,7 @@ export default function CustomerLayout() {
   const { pathname } = useLocation();
   const token = useAuthStore((state) => state.token);
   const fetchCatalog = useCatalogStore((state) => state.fetchCatalog);
+  const fetchActiveBanner = useCatalogStore((state) => state.fetchActiveBanner);
   const fetchCart = useCartStore((state) => state.fetchCart);
   const refreshUser = useAuthStore((state) => state.refreshUser);
 
@@ -21,7 +22,8 @@ export default function CustomerLayout() {
 
   useEffect(() => {
     fetchCatalog().catch(() => {});
-  }, [fetchCatalog]);
+    fetchActiveBanner().catch(() => {});
+  }, [fetchCatalog, fetchActiveBanner]);
 
   useEffect(() => {
     if (token) {
@@ -49,9 +51,9 @@ export default function CustomerLayout() {
         <Outlet />
       </main>
 
-      <footer className="relative z-5">
+      <div className="relative z-5">
         <Footer />
-      </footer>
+      </div>
     </div>
   );
 }

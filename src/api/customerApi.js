@@ -21,6 +21,11 @@ export const fetchPaymentMethodsApi = async () => {
   return response.data;
 };
 
+export const fetchActiveBannerApi = async () => {
+  const response = await api.get("/customer/banner");
+  return response.data;
+};
+
 // Authenticated Customer Profile & Shipping Info APIs
 export const fetchUserApi = async () => {
   const response = await api.get("/user");
@@ -115,5 +120,15 @@ export const rateOrderApi = async (orderId, rating) => {
   const response = await api.post(`/customer/orders/${orderId}/rating`, {
     rating,
   });
+  return response.data;
+};
+
+export const fetchOrderPaymentStatusApi = async (orderId) => {
+  const response = await api.get(`/customer/orders/${orderId}/payment-status`);
+  return response.data;
+};
+
+export const confirmDemoPaymentApi = async (orderId) => {
+  const response = await api.post(`/customer/orders/${orderId}/demo-pay`);
   return response.data;
 };

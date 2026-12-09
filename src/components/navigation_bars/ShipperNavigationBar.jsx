@@ -1,104 +1,131 @@
 import { useState } from "react";
-import { useLocation } from "react-router-dom";
-import {
-  Menu as MenuIcon,
-  X,
-  Bike,
-  LogOut,
-} from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Menu as MenuIcon, X, Bike, LogOut } from "lucide-react";
+import { useAuthStore } from "../../store/useAuthStore";
 import { useShipperOrderStore } from "../../store/useShipperOrderStore";
 
 export default function ShipperNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const location = useLocation();
-  const currentPath = location.pathname;
+  const { pathname: currentPath } = useLocation();
+  const navigate = useNavigate();
 
-  useShipperOrderStore((state) => state.currentShipperId);
-  const getCurrentShipper = useShipperOrderStore(
-    (state) => state.getCurrentShipper
-  );
-  const activeShipper = getCurrentShipper();
+  const user = useAuthStore((state) => state.user);
+  const logout = useAuthStore((state) => state.logout);
+  const resetStore = useShipperOrderStore((state) => state.resetStore);
+
+  const activeShipper = user || {
+    account_id: 0,
+    username: "shipper",
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    resetStore();
+    setIsMobileMenuOpen(false);
+    navigate("/auth/login");
+  };
+
+  const isPathActive = (path) => {
+    return (
+      currentPath === path ||
+      (path === "/shipper/orders" &&
+        (currentPath === "/shipper" || currentPath === "/shipper/pending")) ||
+      (path === "/shipper/active" && currentPath.startsWith("/shipper/detail")) ||
+      (path !== "/shipper" && currentPath.startsWith(path))
+    );
+  };
 
   const getDesktopLinkStyle = (path) => {
-    const isActive =
-      currentPath === path ||
-      (path !== "/shipper" && currentPath.startsWith(path));
-    return isActive
-      ? "text-[var(--btn-primary-default)] font-bold border-b-2 border-[var(--btn-primary-default)] h-full flex items-center gap-2"
-      : "text-[var(--text-secondary)] hover:text-[var(--btn-primary-default)] font-semibold h-full flex items-center gap-2 transition-colors";
+    return isPathActive(path)
+      ? "text-[var(--btn-primary-default)] font-bold border-b-2 border-[var(--btn-primary-default)] h-full flex items-center"
+      : "text-[var(--text-secondary)] hover:text-[var(--btn-primary-default)] font-semibold h-full flex items-center transition-colors";
   };
 
   const getMobileLinkStyle = (path) => {
-    const isActive =
-      currentPath === path ||
-      (path !== "/shipper" && currentPath.startsWith(path));
-    return isActive
-      ? "text-[var(--btn-primary-default)] font-bold flex items-center gap-3 px-4 py-3 bg-[var(--bg-subtle)] rounded-full"
-      : "text-[var(--text-secondary)] font-semibold flex items-center gap-3 px-4 py-3 hover:bg-[var(--bg-main)] rounded-full transition-colors";
+    return isPathActive(path)
+      ? "text-[var(--btn-primary-default)] font-bold block px-3 py-3 bg-[var(--bg-subtle)] rounded-full"
+      : "text-[var(--text-secondary)] font-semibold block px-3 py-3 hover:bg-[var(--bg-main)] rounded-full transition-colors";
   };
 
   return (
-    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface,#ffffff)] shadow-[var(--shadow-sm)] border-[var(--border-light)] transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] border-b border-[var(--border-light)] transition-all duration-300">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
         <div className="flex justify-between items-center h-[72px]">
           {/* Logo */}
-          <a
-            href="/shipper/orders"
+          <Link
+            to="/shipper/orders"
+            onClick={() => setIsMobileMenuOpen(false)}
             className="flex items-center gap-2 cursor-pointer group"
           >
             <div className="p-2 bg-[var(--bg-subtle)] rounded-full group-hover:bg-[var(--bg-main)] transition-colors">
               <Bike size={28} className="text-[var(--btn-primary-default)]" />
             </div>
             <span className="font-black text-2xl tracking-tight text-[var(--text-primary)]">
-              Ditme
+              LogicFood
               <span className="text-[var(--btn-primary-default)]">Shipper</span>
             </span>
-          </a>
+          </Link>
 
           {/* Desktop Links */}
           <div className="hidden md:flex items-center space-x-8 h-full">
-            <a
-              href="/shipper/orders"
+            <Link
+              to="/shipper/orders"
+              aria-current={isPathActive("/shipper/orders") ? "page" : undefined}
               className={getDesktopLinkStyle("/shipper/orders")}
             >
               Pending Orders
-            </a>
+            </Link>
 
-            <a
-              href="/shipper/active"
+            <Link
+              to="/shipper/active"
+              aria-current={isPathActive("/shipper/active") ? "page" : undefined}
               className={getDesktopLinkStyle("/shipper/active")}
             >
               Active Deliveries
-            </a>
+            </Link>
 
-            <a
-              href="/shipper/history"
+            <Link
+              to="/shipper/history"
+              aria-current={
+                isPathActive("/shipper/history") ? "page" : undefined
+              }
               className={getDesktopLinkStyle("/shipper/history")}
             >
               Order History
-            </a>
+            </Link>
           </div>
 
           {/* Right Side Actions */}
           <div className="flex items-center gap-4">
-            {/* Shipper Profile / Logout */}
-            <div className="hidden md:flex items-center gap-3 border-l border-[var(--border-light)] pl-4">
-              <div className="flex flex-col items-end">
-                <span className="text-sm font-bold text-[var(--text-primary)]">
-                  {activeShipper.username}
-                </span>
-                <span className="text-xs font-semibold text-[var(--text-secondary)]">
-                  account_id #{activeShipper.account_id}
+            <div className="hidden md:flex items-center gap-3">
+              <div className="flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]">
+                <Bike size={15} className="text-[var(--btn-primary-default)]" />
+                <span>{activeShipper.username}</span>
+                <span className="inline-flex items-center rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-black text-[var(--btn-secondary-default)]">
+                  #{activeShipper.account_id}
                 </span>
               </div>
-              <button className="flex items-center justify-center p-2.5 bg-[var(--bg-subtle)] hover:bg-[var(--btn-primary-hover)] hover:text-[var(--text-inverse,#ffffff)] text-[var(--text-primary)] rounded-full font-bold transition-all shadow-[var(--shadow-sm)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]">
-                <LogOut size={18} />
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-divider)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+              >
+                <LogOut size={15} />
+                <span>Logout</span>
               </button>
             </div>
 
             {/* Mobile Menu Toggle */}
             <button
-              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none p-1"
+              type="button"
+              aria-label={
+                isMobileMenuOpen
+                  ? "Close navigation menu"
+                  : "Open navigation menu"
+              }
+              aria-expanded={isMobileMenuOpen}
+              aria-controls="shipper-mobile-menu"
+              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none cursor-pointer"
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             >
               {isMobileMenuOpen ? <X size={28} /> : <MenuIcon size={28} />}
@@ -109,48 +136,61 @@ export default function ShipperNavigationBar() {
 
       {/* Mobile Menu */}
       {isMobileMenuOpen && (
-        <div className="md:hidden bg-[var(--bg-surface,#ffffff)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0">
-          <div className="flex flex-col px-4 pt-4 pb-6 space-y-3">
-            {/* Mobile User Info */}
-            <div className="flex items-center gap-3 px-2 pb-3 mb-2 border-b border-[var(--border-light)]">
-              <div className="w-10 h-10 bg-[var(--bg-subtle)] rounded-full flex items-center justify-center text-[var(--btn-primary-default)]">
-                <Bike size={20} />
-              </div>
-              <div>
-                <div className="text-sm font-bold text-[var(--text-primary)]">
-                  {activeShipper.username}
-                </div>
-                <div className="text-xs font-semibold text-[var(--text-secondary)]">
-                  account_id #{activeShipper.account_id}
-                </div>
-              </div>
-            </div>
-
-            {/* Links */}
-            <a
-              href="/shipper/orders"
+        <div
+          id="shipper-mobile-menu"
+          className="md:hidden bg-[var(--bg-surface)] border-t border-[var(--border-light)] shadow-[var(--shadow-lg)] absolute w-full left-0"
+        >
+          <div className="flex flex-col px-4 pt-2 pb-6 space-y-3">
+            <Link
+              to="/shipper/orders"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={isPathActive("/shipper/orders") ? "page" : undefined}
               className={getMobileLinkStyle("/shipper/orders")}
             >
               Pending Orders
-            </a>
-            <a
-              href="/shipper/active"
+            </Link>
+            <Link
+              to="/shipper/active"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={isPathActive("/shipper/active") ? "page" : undefined}
               className={getMobileLinkStyle("/shipper/active")}
             >
               Active Deliveries
-            </a>
-            <a
-              href="/shipper/history"
+            </Link>
+            <Link
+              to="/shipper/history"
+              onClick={() => setIsMobileMenuOpen(false)}
+              aria-current={
+                isPathActive("/shipper/history") ? "page" : undefined
+              }
               className={getMobileLinkStyle("/shipper/history")}
             >
               Order History
-            </a>
+            </Link>
 
             <hr className="border-[var(--border-light)] my-2" />
 
-            <button className="w-full flex items-center justify-center gap-2 px-5 py-3.5 bg-[var(--bg-subtle)] hover:bg-[var(--bg-main)] text-[var(--text-primary)] rounded-full font-bold transition-colors">
-              <LogOut size={20} /> Log Out
-            </button>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between rounded-full bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-bold text-[var(--text-primary)]">
+                <span className="inline-flex items-center gap-2">
+                  <Bike
+                    size={16}
+                    className="text-[var(--btn-primary-default)]"
+                  />
+                  {activeShipper.username}
+                </span>
+                <span className="text-xs font-black text-[var(--btn-secondary-default)]">
+                  #{activeShipper.account_id}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+              >
+                <LogOut size={18} /> Logout
+              </button>
+            </div>
           </div>
         </div>
       )}

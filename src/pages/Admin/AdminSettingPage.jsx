@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import {
   Save,
   CheckCircle2,
@@ -10,202 +10,147 @@ import {
   Package,
   Sliders,
   AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
-  MOCK_PRODUCTS,
-  MOCK_COMBOS,
-  MOCK_CATEGORIES,
-} from "../../data/mockData";
-import BannerPresetCard from "../../components/BannerPresetCard";
-import BannerCatalogItem from "../../components/BannerCatalogItem";
-import BannerEditorForm from "../../components/BannerEditorForm";
+  activateAdminBannerApi,
+  createAdminBannerApi,
+  deleteAdminBannerApi,
+  fetchAdminBannersApi,
+  updateAdminBannerApi,
+  uploadBannerImageApi,
+} from "../../api/adminApi";
+import { useAdminCatalogStore } from "../../store/useAdminCatalogStore";
+import { useCatalogStore } from "../../store/useCatalogStore";
+import BannerPresetCard from "../../components/admin/BannerPresetCard";
+import BannerCatalogItem from "../../components/admin/BannerCatalogItem";
+import BannerEditorForm from "../../components/admin/BannerEditorForm";
 import BannerPreviewModal, {
   BannerLivePreview,
-} from "../../components/BannerPreviewModal";
+} from "../../components/admin/BannerPreviewModal";
 
-// Dữ liệu cấu hình Banner mẫu ban đầu (dùng khi localStorage chưa có dữ liệu)
-const INITIAL_BANNERS = [
-  {
-    banner_id: 1,
-    banner_title: "Spicy Angus Smash Burger Campaign",
-    is_active: true,
-    source_type: "PRODUCT",
-    product_id: 1,
-    product_size_id: 101,
-    combo_id: null,
-    hero_badge: "CRAVING REAL FAST FOOD?",
-    headline_main: "Hot, Sizzling",
-    headline_highlight: "Juicy Burgers",
-    headline_sub: "& Wings",
-    description:
-      "Fresh Angus beef patties smashed to perfection, crispy buttermilk fried chicken, and stone-baked pizza delivered piping hot to your doorstep.",
-    primary_cta_text: "Order Online Now",
-    primary_cta_link: "#menu-section",
-    secondary_cta_text: "View Deals & Combos",
-    secondary_cta_link: "#hot-combos",
-    delivery_subtext: "25 Min Fast Delivery",
-    quality_subtext: "100% Fresh Ingredients",
-    featured_badge: "Featured Today",
-    featured_name: "Firecracker Jalapeño Smash",
-    image:
-      "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=1000&q=80",
-    price: 8.99,
-    original_price: 12.99,
-    tag: "spicy",
-    status: "AVAILABLE",
-    review_count: 184,
-    total_rating: 902,
-    top_promo_enabled: true,
-    top_promo_text:
-      "FREE DELIVERY ON ORDERS OVER $25.00 • EARN 10 REWARD POINTS PER $1 SPENT",
-    updated_at: "Nov 19, 2026 15:10",
-  },
-  {
-    banner_id: 2,
-    banner_title: "Weekend Party Crunch Box Deal",
-    is_active: false,
-    source_type: "COMBO",
-    product_id: null,
-    product_size_id: null,
-    combo_id: 501,
-    hero_badge: "LIMITED TIME SUPER DEAL",
-    headline_main: "Crispy Golden",
-    headline_highlight: "Party Combo",
-    headline_sub: "Box",
-    description:
-      "2 Crispy Spicy Burgers + 4 Pcs Hot Wings + 1 XL Waffle Fries + 2 Cold Cokes. Share the ultimate crispy feast with your crew!",
-    primary_cta_text: "Order Combo Now",
-    primary_cta_link: "#hot-combos",
-    secondary_cta_text: "Explore Full Menu",
-    secondary_cta_link: "#menu-section",
-    delivery_subtext: "Free Delivery Over $25",
-    quality_subtext: "Hot & Fresh Guarantee",
-    featured_badge: "BEST SELLER",
-    featured_name: "Ultimate Crunch Party Box",
-    image:
-      "https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80",
-    price: 24.99,
-    original_price: 32.0,
-    tag: "hot",
-    status: "AVAILABLE",
-    review_count: 245,
-    total_rating: 1200,
-    top_promo_enabled: true,
-    top_promo_text:
-      "WEEKEND SPECIAL: SAVE 22% ON THE ULTIMATE CRUNCH PARTY BOX!",
-    updated_at: "Nov 18, 2026 18:45",
-  },
-  {
-    banner_id: 3,
-    banner_title: "Artisan Pepperoni Pizza Feast",
-    is_active: false,
-    source_type: "COMBO",
-    product_id: null,
-    product_size_id: null,
-    combo_id: 503,
-    hero_badge: "ARTISAN STONE-BAKED",
-    headline_main: "Cheesy Melted",
-    headline_highlight: "Pepperoni Feast",
-    headline_sub: "Pizza",
-    description:
-      '12" Pepperoni Passion Pizza + Cheesy Garlic Breadsticks + Dip Trio. Hand-tossed fresh dough baked golden with premium mozzarella.',
-    primary_cta_text: "Grab Pizza Deal",
-    primary_cta_link: "#hot-combos",
-    secondary_cta_text: "Customize Size",
-    secondary_cta_link: "#menu-section",
-    delivery_subtext: "25 Min Fast Delivery",
-    quality_subtext: "100% Premium Mozzarella",
-    featured_badge: "FAMILY SIZE",
-    featured_name: "Family Pepperoni Feast",
-    image:
-      "https://images.unsplash.com/photo-1534308983496-4fabb1a015ee?auto=format&fit=crop&w=800&q=80",
-    price: 22.0,
-    original_price: 28.0,
-    tag: "veggie",
-    status: "AVAILABLE",
-    review_count: 160,
-    total_rating: 784,
-    top_promo_enabled: true,
-    top_promo_text:
-      "ORDER ANY FAMILY PIZZA FEAST & GET FREE CHEESY GARLIC BREADSTICKS!",
-    updated_at: "Nov 17, 2026 09:15",
-  },
-];
+const DEFAULT_DRAFT = {
+  banner_id: null,
+  banner_title: "New Homepage Banner Campaign",
+  is_active: false,
+  source_type: "CUSTOM",
+  product_id: null,
+  product_size_id: null,
+  combo_id: null,
+  hero_badge: "CRAVING REAL FAST FOOD?",
+  headline_main: "Hot, Sizzling",
+  headline_highlight: "Juicy Burgers",
+  headline_sub: "& Wings",
+  description:
+    "Fresh Angus beef patties smashed to perfection, crispy buttermilk fried chicken, and stone-baked pizza delivered piping hot to your doorstep.",
+  primary_cta_text: "Order Online Now",
+  primary_cta_link: "#menu-section",
+  secondary_cta_text: "View Deals & Combos",
+  secondary_cta_link: "#hot-combos",
+  delivery_subtext: "25 Min Fast Delivery",
+  quality_subtext: "100% Fresh Ingredients",
+  featured_badge: "Featured Today",
+  featured_name: "Chef Special",
+  image: "",
+  price: 9.99,
+  original_price: 12.99,
+  tag: "hot",
+  status: "AVAILABLE",
+  review_count: 0,
+  total_rating: 0,
+  top_promo_enabled: true,
+  top_promo_text:
+    "FREE DELIVERY ON ORDERS OVER $25.00 • EARN 10 REWARD POINTS PER $1 SPENT",
+};
+
+function extractApiError(err, fallback) {
+  const data = err?.response?.data;
+  if (data?.errors) {
+    const firstKey = Object.keys(data.errors)[0];
+    if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
+      return data.errors[firstKey][0];
+    }
+  }
+  return data?.message || fallback;
+}
 
 export default function AdminSettingPage() {
-  // Danh sách các chiến dịch Banner (ưu tiên đọc từ localStorage nếu đã lưu trước đó)
-  const [banners, setBanners] = useState(() => {
-    try {
-      const saved = localStorage.getItem("admin_homepage_banners");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {
-      // Nếu lỗi parse JSON thì dùng dữ liệu mặc định
-    }
-    return INITIAL_BANNERS;
-  });
+  const products = useAdminCatalogStore((s) => s.products);
+  const combos = useAdminCatalogStore((s) => s.combos);
+  const productCategories = useAdminCatalogStore((s) => s.productCategories);
+  const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
+  const invalidateCatalog = useCatalogStore((s) => s.invalidateCatalog);
 
-  // ID của Banner đang được chọn để chỉnh sửa
-  const [selectedBannerId, setSelectedBannerId] = useState(() => {
-    const active = banners.find((b) => b.is_active) || banners[0];
-    return active.banner_id;
-  });
+  const [banners, setBanners] = useState([]);
+  const [selectedBannerId, setSelectedBannerId] = useState(null);
+  const [draft, setDraft] = useState(DEFAULT_DRAFT);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
 
-  // Bản nháp (draft) đang chỉnh sửa trên form & hiển thị ở Live Preview
-  const [draft, setDraft] = useState(
-    () => banners.find((b) => b.banner_id === selectedBannerId) || banners[0],
-  );
-
-  // State bộ lọc danh sách Món ăn / Combo bên cột phải
   const [catalogTab, setCatalogTab] = useState("ALL");
   const [selectedCategoryId, setSelectedCategoryId] = useState(0);
   const [catalogSearch, setCatalogSearch] = useState("");
 
-  // State thông báo nổi (Toast) và Modal xem trước toàn màn hình
   const [toastMessage, setToastMessage] = useState(null);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
 
-  // Hiển thị thông báo ngắn ở góc dưới phải trong 3 giây
-  const triggerToast = (text, type = "success") => {
+  const triggerToast = useCallback((text, type = "success") => {
     setToastMessage({ text, type });
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+    setTimeout(() => setToastMessage(null), 3200);
+  }, []);
 
-  // Lưu danh sách Banner và Banner đang kích hoạt vào localStorage để đồng bộ sang CustomerHomePage
-  const persistBanners = (updatedList, activeBanner) => {
-    try {
-      localStorage.setItem(
-        "admin_homepage_banners",
-        JSON.stringify(updatedList),
-      );
-      if (activeBanner) {
-        localStorage.setItem(
-          "active_customer_hero_banner",
-          JSON.stringify(activeBanner),
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminBannersApi()
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setBanners(list);
+        if (list.length > 0) {
+          const active = list.find((b) => b.is_active) || list[0];
+          setSelectedBannerId(active.banner_id);
+          setDraft({ ...active });
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        triggerToast(
+          extractApiError(err, "Unable to load banner campaigns from server."),
+          "error",
         );
-      }
-    } catch {
-      // Bỏ qua nếu bộ nhớ trình duyệt bị đầy
-    }
-  };
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-  // Chọn một chiến dịch Banner để đưa vào form chỉnh sửa & Live Preview
+    fetchAdminCatalog().catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchAdminCatalog, triggerToast]);
+
+  const categoriesWithAll = useMemo(
+    () => [
+      { category_id: 0, category_name: "All Menu" },
+      ...productCategories.filter((c) => c.category_id !== 0),
+    ],
+    [productCategories],
+  );
+
   const handleSelectBanner = (banner) => {
     setSelectedBannerId(banner.banner_id);
     setDraft({ ...banner });
   };
 
-  // Cập nhật từng trường dữ liệu của bản nháp khi Admin nhập liệu
   const handleDraftChange = (field, value) => {
     setDraft((prev) => ({ ...prev, [field]: value }));
   };
 
-  // Nạp thông tin một Món ăn + Kích cỡ cụ thể vào thẻ Featured trên Banner
   const handleApplyProductToBanner = (product, sizeObj = null) => {
     const chosenSize = sizeObj || product.sizes?.[0] || {
-      product_size_id: 0,
+      product_size_id: null,
       size_name: "Standard",
       price: 9.99,
     };
@@ -217,18 +162,16 @@ export default function AdminSettingPage() {
       product_id: product.product_id,
       product_size_id: chosenSize.product_size_id,
       combo_id: null,
-      featured_badge: `SIZE: ${chosenSize.size_name.toUpperCase()}`,
+      featured_badge: `SIZE: ${(chosenSize.size_name || "STANDARD").toUpperCase()}`,
       featured_name: product.product_name,
       description: product.description || prev.description,
       image: product.image || prev.image,
       price: basePrice,
       original_price: Number((basePrice * 1.35).toFixed(2)),
       tag: product.tag || "hot",
-      status: product.status || "AVAILABLE",
-      review_count: product.review_count || 0,
-      total_rating: Math.round(
-        (product.rating || 4.8) * (product.review_count || 100),
-      ),
+      status: product.status === "UNAVAILABLE" ? "SOLD_OUT" : "AVAILABLE",
+      review_count: Number(product.review_count) || 0,
+      total_rating: Number(product.total_rating) || 0,
     }));
 
     triggerToast(
@@ -236,7 +179,6 @@ export default function AdminSettingPage() {
     );
   };
 
-  // Nạp thông tin một gói Combo khuyến mãi vào thẻ Featured trên Banner
   const handleApplyComboToBanner = (combo) => {
     setDraft((prev) => ({
       ...prev,
@@ -251,21 +193,19 @@ export default function AdminSettingPage() {
       price: Number(combo.price),
       original_price: Number(combo.original_price),
       tag: combo.tag || "hot",
-      status: combo.status || "AVAILABLE",
-      review_count: combo.review_count || 150,
-      total_rating:
-        combo.total_rating || Math.round(4.9 * (combo.review_count || 150)),
+      status: combo.status === "UNAVAILABLE" ? "SOLD_OUT" : "AVAILABLE",
+      review_count: Number(combo.review_count) || 0,
+      total_rating: Number(combo.total_rating) || 0,
     }));
 
     triggerToast(`Loaded "${combo.combo_name}" into the banner editor.`);
   };
 
-  // Đổi kích cỡ (Size) của món ăn đang liên kết với Banner và cập nhật lại giá
   const handleProductSizeChange = (productSizeId) => {
-    const linkedProduct = MOCK_PRODUCTS.find(
+    const linkedProduct = products.find(
       (p) => p.product_id === Number(draft.product_id),
     );
-    const sizeObj = linkedProduct?.sizes.find(
+    const sizeObj = linkedProduct?.sizes?.find(
       (s) => s.product_size_id === Number(productSizeId),
     );
     if (!sizeObj) return;
@@ -280,149 +220,218 @@ export default function AdminSettingPage() {
     }));
   };
 
-  // Đọc file ảnh tải lên từ máy Admin thành chuỗi Base64 để xem trước ngay
-  const handleImageUpload = (e) => {
+  // Upload real banner image file to Laravel storage (/api/admin/banners/upload-image)
+  const handleImageUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        handleDraftChange("image", reader.result);
-        triggerToast("Uploaded new banner image to preview.");
+
+    setUploadingImage(true);
+    try {
+      const res = await uploadBannerImageApi(file);
+      const uploadedUrl = res?.data?.url;
+      if (uploadedUrl) {
+        handleDraftChange("image", uploadedUrl);
+        triggerToast("Banner image uploaded and stored on server!");
       }
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // Lưu bản nháp hiện tại; nếu setAsActive = true thì áp dụng ngay lên Trang chủ Customer
-  const handleSaveBanner = (setAsActive = false) => {
-    const nowStr = new Date().toLocaleString("en-US", {
-      month: "short",
-      day: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-
-    const updatedDraft = {
-      ...draft,
-      is_active: setAsActive ? true : draft.is_active,
-      updated_at: nowStr,
-    };
-
-    const updatedBanners = banners.map((item) => {
-      if (item.banner_id === draft.banner_id) return updatedDraft;
-      return setAsActive ? { ...item, is_active: false } : item;
-    });
-
-    setBanners(updatedBanners);
-    setDraft(updatedDraft);
-    persistBanners(
-      updatedBanners,
-      updatedBanners.find((b) => b.is_active) || updatedDraft,
-    );
-
-    triggerToast(
-      setAsActive
-        ? `Saved and published "${draft.banner_title}" to the Customer Homepage!`
-        : `Saved changes to "${draft.banner_title}".`,
-    );
-  };
-
-  // Kích hoạt nhanh một chiến dịch Banner làm Banner chính trên Trang chủ & đồng bộ Preview
-  const handleActivateBannerId = (bannerId) => {
-    const updated = banners.map((b) => ({
-      ...b,
-      is_active: b.banner_id === bannerId,
-    }));
-    const activeObj = updated.find((b) => b.banner_id === bannerId);
-    setBanners(updated);
-    if (activeObj) {
-      setSelectedBannerId(bannerId);
-      setDraft({ ...activeObj });
+    } catch (err) {
+      triggerToast(
+        extractApiError(
+          err,
+          "Unable to upload banner image (JPG, PNG, WEBP up to 4MB).",
+        ),
+        "error",
+      );
+    } finally {
+      setUploadingImage(false);
     }
-    persistBanners(updated, activeObj);
-    triggerToast(`"${activeObj?.banner_title}" is now live on the Homepage!`);
   };
 
-  // Tạo thêm một chiến dịch Banner mới từ mẫu mặc định
-  const handleAddNewBanner = () => {
-    const newId =
-      banners.reduce((max, b) => Math.max(max, b.banner_id), 0) + 1;
-    const newBanner = {
-      ...INITIAL_BANNERS[0],
-      banner_id: newId,
-      banner_title: `New Banner Campaign #${newId}`,
-      is_active: false,
-      updated_at: "Just now",
-    };
-    const updated = [...banners, newBanner];
-    setBanners(updated);
-    setSelectedBannerId(newId);
-    setDraft(newBanner);
-    triggerToast(`Created "New Banner Campaign #${newId}".`);
+  const buildPayload = (sourceDraft, setAsActive) => ({
+    banner_title: sourceDraft.banner_title,
+    is_active: setAsActive ? true : Boolean(sourceDraft.is_active),
+    source_type: sourceDraft.source_type || "CUSTOM",
+    product_id:
+      sourceDraft.source_type === "PRODUCT" ? sourceDraft.product_id : null,
+    product_size_id:
+      sourceDraft.source_type === "PRODUCT" ? sourceDraft.product_size_id : null,
+    combo_id: sourceDraft.source_type === "COMBO" ? sourceDraft.combo_id : null,
+    hero_badge: sourceDraft.hero_badge || "",
+    headline_main: sourceDraft.headline_main || "",
+    headline_highlight: sourceDraft.headline_highlight || "",
+    headline_sub: sourceDraft.headline_sub || "",
+    description: (sourceDraft.description || "").slice(0, 255),
+    primary_cta_text: sourceDraft.primary_cta_text || "Order Online Now",
+    primary_cta_link: sourceDraft.primary_cta_link || "#menu-section",
+    secondary_cta_text: sourceDraft.secondary_cta_text || "View Deals & Combos",
+    secondary_cta_link: sourceDraft.secondary_cta_link || "#hot-combos",
+    delivery_subtext: sourceDraft.delivery_subtext || "25 Min Fast Delivery",
+    quality_subtext: sourceDraft.quality_subtext || "100% Fresh Ingredients",
+    featured_badge: sourceDraft.featured_badge || "Featured Today",
+    featured_name: sourceDraft.featured_name || "",
+    image: sourceDraft.image || "",
+    price: Number(sourceDraft.price) || 0,
+    original_price: Number(sourceDraft.original_price) || 0,
+    tag: sourceDraft.tag || "hot",
+    status: sourceDraft.status || "AVAILABLE",
+    review_count: Number(sourceDraft.review_count) || 0,
+    total_rating: Number(sourceDraft.total_rating) || 0,
+    top_promo_enabled: Boolean(sourceDraft.top_promo_enabled),
+    top_promo_text: sourceDraft.top_promo_text || "",
+  });
+
+  const handleSaveBanner = async (setAsActive = false) => {
+    if (!draft.banner_id || saving) return;
+    setSaving(true);
+    try {
+      const payload = buildPayload(draft, setAsActive);
+      const res = await updateAdminBannerApi(draft.banner_id, payload);
+      const saved = res?.data;
+      if (saved) {
+        setBanners((prev) =>
+          prev.map((item) => {
+            if (item.banner_id === saved.banner_id) return saved;
+            return saved.is_active ? { ...item, is_active: false } : item;
+          }),
+        );
+        setDraft({ ...saved });
+        invalidateCatalog();
+      }
+      triggerToast(
+        res?.message ||
+          (setAsActive
+            ? `Saved and published "${draft.banner_title}" to the Customer Homepage!`
+            : `Saved changes to "${draft.banner_title}".`),
+      );
+    } catch (err) {
+      triggerToast(
+        extractApiError(err, "Unable to save banner campaign."),
+        "error",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
-  // Xóa một chiến dịch Banner (luôn giữ lại tối thiểu 1 chiến dịch)
-  const handleDeleteBanner = (bannerId) => {
+  const handleActivateBannerId = async (bannerId) => {
+    try {
+      const res = await activateAdminBannerApi(bannerId);
+      const activated = res?.data;
+      if (activated) {
+        setBanners((prev) =>
+          prev.map((b) =>
+            b.banner_id === activated.banner_id
+              ? activated
+              : { ...b, is_active: false },
+          ),
+        );
+        setSelectedBannerId(activated.banner_id);
+        setDraft({ ...activated });
+        invalidateCatalog();
+      }
+      triggerToast(res?.message || "Banner is now live on the Homepage!");
+    } catch (err) {
+      triggerToast(
+        extractApiError(err, "Unable to activate banner."),
+        "error",
+      );
+    }
+  };
+
+  const handleAddNewBanner = async () => {
+    const base = banners[0] || DEFAULT_DRAFT;
+    const nextNum = banners.length + 1;
+    try {
+      const res = await createAdminBannerApi(
+        buildPayload(
+          {
+            ...base,
+            banner_title: `New Banner Campaign #${nextNum}`,
+            is_active: false,
+          },
+          false,
+        ),
+      );
+      const created = res?.data;
+      if (created) {
+        setBanners((prev) => [...prev, created]);
+        setSelectedBannerId(created.banner_id);
+        setDraft({ ...created });
+      }
+      triggerToast(res?.message || `Created "New Banner Campaign #${nextNum}".`);
+    } catch (err) {
+      triggerToast(
+        extractApiError(err, "Unable to create banner campaign."),
+        "error",
+      );
+    }
+  };
+
+  const handleDeleteBanner = async (bannerId) => {
     if (banners.length <= 1) {
       triggerToast("At least one banner campaign must remain.", "error");
       return;
     }
-    const target = banners.find((b) => b.banner_id === bannerId);
-    const remaining = banners.filter((b) => b.banner_id !== bannerId);
-    if (target?.is_active && remaining.length > 0) {
-      remaining[0].is_active = true;
+
+    try {
+      const res = await deleteAdminBannerApi(bannerId);
+      const activeId = res?.data?.active_banner_id;
+      const remaining = banners
+        .filter((b) => b.banner_id !== bannerId)
+        .map((b) =>
+          activeId ? { ...b, is_active: b.banner_id === activeId } : b,
+        );
+      setBanners(remaining);
+      if (selectedBannerId === bannerId && remaining.length > 0) {
+        const nextSelected =
+          remaining.find((b) => b.is_active) || remaining[0];
+        setSelectedBannerId(nextSelected.banner_id);
+        setDraft({ ...nextSelected });
+      }
+      invalidateCatalog();
+      triggerToast(res?.message || "Banner campaign deleted.");
+    } catch (err) {
+      triggerToast(
+        extractApiError(err, "Unable to delete banner campaign."),
+        "error",
+      );
     }
-    setBanners(remaining);
-    if (selectedBannerId === bannerId) {
-      setSelectedBannerId(remaining[0].banner_id);
-      setDraft({ ...remaining[0] });
-    }
-    persistBanners(
-      remaining,
-      remaining.find((b) => b.is_active),
-    );
-    triggerToast(`Deleted "${target?.banner_title}".`);
   };
 
-  // Lọc danh sách Combo theo tab và từ khóa tìm kiếm
   const filteredCombos = useMemo(() => {
     if (catalogTab === "PRODUCT") return [];
-    const q = catalogSearch.toLowerCase();
-    return MOCK_COMBOS.filter(
+    const q = catalogSearch.trim().toLowerCase();
+    return combos.filter(
       (c) =>
-        c.combo_name.toLowerCase().includes(q) ||
-        c.description.toLowerCase().includes(q) ||
-        c.badge.toLowerCase().includes(q),
+        !q ||
+        (c.combo_name || "").toLowerCase().includes(q) ||
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.badge || "").toLowerCase().includes(q),
     );
-  }, [catalogTab, catalogSearch]);
+  }, [combos, catalogTab, catalogSearch]);
 
-  // Lọc danh sách Món ăn theo tab, danh mục và từ khóa tìm kiếm
   const filteredProducts = useMemo(() => {
     if (catalogTab === "COMBO") return [];
-    const q = catalogSearch.toLowerCase();
-    return MOCK_PRODUCTS.filter((p) => {
+    const q = catalogSearch.trim().toLowerCase();
+    return products.filter((p) => {
       const matchCat =
         selectedCategoryId === 0 || p.category_id === selectedCategoryId;
       const matchQuery =
-        p.product_name.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q);
+        !q ||
+        (p.product_name || "").toLowerCase().includes(q) ||
+        (p.description || "").toLowerCase().includes(q);
       return matchCat && matchQuery;
     });
-  }, [catalogTab, selectedCategoryId, catalogSearch]);
+  }, [products, catalogTab, selectedCategoryId, catalogSearch]);
 
-  // Tìm thông tin đầy đủ của món ăn đang được gắn vào Banner (để hiển thị danh sách Size)
   const linkedProductObj = useMemo(
     () =>
-      MOCK_PRODUCTS.find((p) => p.product_id === Number(draft.product_id)) ||
-      null,
-    [draft.product_id],
+      products.find((p) => p.product_id === Number(draft.product_id)) || null,
+    [products, draft.product_id],
   );
 
   return (
     <div className="min-h-screen flex flex-col font-sans bg-[var(--bg-main)] text-[var(--text-primary)] selection:bg-[var(--border-active)] selection:text-[var(--text-inverse)] pt-[72px]">
-      {/* Thông báo Toast nổi ở góc dưới bên phải */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 shadow-[var(--shadow-lg)] border-2 border-[var(--border-light)] bg-[var(--bg-dark)] text-[var(--text-inverse)]">
           {toastMessage.type === "error" ? (
@@ -440,7 +449,7 @@ export default function AdminSettingPage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-10">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-8 w-full space-y-10">
         {/* 1. TIÊU ĐỀ TRANG & NÚT HÀNH ĐỘNG CHÍNH */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
@@ -451,9 +460,8 @@ export default function AdminSettingPage() {
               Customer Homepage Banner Settings
             </h1>
             <p className="text-sm sm:text-base text-[var(--text-secondary)] font-medium mt-1">
-              Customize the Hero Banner content, Top Promotional Bar, and
-              feature menu items or combo deals directly on the customer
-              storefront.
+              Customize the Hero Banner content, Top Promotional Bar, upload &
+              store banner images, and feature menu items or combo deals.
             </p>
           </div>
 
@@ -468,10 +476,12 @@ export default function AdminSettingPage() {
 
             <button
               type="button"
+              disabled={saving || uploadingImage}
               onClick={() => handleSaveBanner(true)}
-              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] shadow-[var(--shadow-md)] transition-all cursor-pointer"
+              className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] shadow-[var(--shadow-md)] transition-all cursor-pointer disabled:opacity-60"
             >
-              <Save size={16} /> Save & Apply to Homepage
+              <Save size={16} />{" "}
+              {saving ? "Saving..." : "Save & Apply to Homepage"}
             </button>
           </div>
         </div>
@@ -480,7 +490,10 @@ export default function AdminSettingPage() {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-black uppercase tracking-tight text-[var(--text-primary)] flex items-center gap-2">
-              <Layers size={20} className="text-[var(--btn-primary-default)]" />
+              <Layers
+                size={20}
+                className="text-[var(--btn-primary-default)]"
+              />
               Banner Campaigns ({banners.length})
             </h2>
             <button
@@ -492,18 +505,30 @@ export default function AdminSettingPage() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {banners.map((item) => (
-              <BannerPresetCard
-                key={item.banner_id}
-                banner={item}
-                isSelected={item.banner_id === selectedBannerId}
-                onSelect={handleSelectBanner}
-                onActivate={handleActivateBannerId}
-                onDelete={handleDeleteBanner}
+          {loading && banners.length === 0 ? (
+            <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] p-8 text-center">
+              <RefreshCw
+                size={22}
+                className="animate-spin mx-auto text-[var(--btn-primary-default)] mb-2"
               />
-            ))}
-          </div>
+              <p className="text-xs font-bold uppercase text-[var(--text-muted)]">
+                Loading banner campaigns...
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {banners.map((item) => (
+                <BannerPresetCard
+                  key={item.banner_id}
+                  banner={item}
+                  isSelected={item.banner_id === selectedBannerId}
+                  onSelect={handleSelectBanner}
+                  onActivate={handleActivateBannerId}
+                  onDelete={handleDeleteBanner}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 3. KHUNG XEM TRƯỚC TRỰC TIẾP BANNER TRANG CHỦ */}
@@ -527,17 +552,17 @@ export default function AdminSettingPage() {
 
         {/* 4. KHU VỰC CHỈNH SỬA NỘI DUNG (TRÁI) & CHỌN MÓN / COMBO (PHẢI) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Cột trái: Form chỉnh sửa chi tiết Banner */}
           <BannerEditorForm
             draft={draft}
             linkedProduct={linkedProductObj}
+            uploadingImage={uploadingImage}
+            saving={saving}
             onChange={handleDraftChange}
             onSizeChange={handleProductSizeChange}
             onImageUpload={handleImageUpload}
             onSave={handleSaveBanner}
           />
 
-          {/* Cột phải: Bộ chọn nhanh Món ăn / Combo đưa lên Banner */}
           <div className="lg:col-span-5 bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-md)] p-6 space-y-5">
             <div>
               <h3 className="text-xl font-black uppercase text-[var(--text-primary)]">
@@ -549,18 +574,17 @@ export default function AdminSettingPage() {
               </p>
             </div>
 
-            {/* Tab lọc: Tất cả / Combo / Món lẻ */}
             <div className="flex items-center gap-2">
               {[
                 { id: "ALL", label: "All Items", icon: <Layers size={14} /> },
                 {
                   id: "COMBO",
-                  label: `Combos (${MOCK_COMBOS.length})`,
+                  label: `Combos (${combos.length})`,
                   icon: <Package size={14} />,
                 },
                 {
                   id: "PRODUCT",
-                  label: `Menu (${MOCK_PRODUCTS.length})`,
+                  label: `Menu (${products.length})`,
                   icon: <Utensils size={14} />,
                 },
               ].map((t) => (
@@ -579,10 +603,9 @@ export default function AdminSettingPage() {
               ))}
             </div>
 
-            {/* Danh sách danh mục món ăn (ẩn khi đang chọn tab Combo) */}
             {catalogTab !== "COMBO" && (
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-                {MOCK_CATEGORIES.map((cat) => (
+                {categoriesWithAll.map((cat) => (
                   <button
                     key={cat.category_id}
                     type="button"
@@ -599,7 +622,6 @@ export default function AdminSettingPage() {
               </div>
             )}
 
-            {/* Ô tìm kiếm nhanh theo tên / mô tả */}
             <div className="relative">
               <Search
                 size={16}
@@ -614,7 +636,6 @@ export default function AdminSettingPage() {
               />
             </div>
 
-            {/* Danh sách cuộn các Combo và Món ăn phù hợp bộ lọc */}
             <div className="space-y-3 max-h-[560px] overflow-y-auto pr-1">
               {filteredCombos.map((combo) => (
                 <BannerCatalogItem
@@ -652,7 +673,6 @@ export default function AdminSettingPage() {
         </div>
       </div>
 
-      {/* Modal xem trước Banner toàn màn hình */}
       {showPreviewModal && (
         <BannerPreviewModal
           banner={draft}

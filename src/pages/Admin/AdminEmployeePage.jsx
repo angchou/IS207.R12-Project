@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Search,
   UserPlus,
@@ -9,127 +9,143 @@ import {
   CheckCircle2,
   AlertCircle,
 } from "lucide-react";
-import AdminKpiCard from "../../components/AdminKpiCard";
-import AccountTableRow from "../../components/AccountTableRow";
-import AccountFormModal from "../../components/AccountFormModal";
+import {
+  createAdminEmployeeApi,
+  deleteAdminEmployeeApi,
+  fetchAdminEmployeesApi,
+  updateAdminEmployeeApi,
+} from "../../api/adminApi";
+import AdminKpiCard from "../../components/admin/AdminKpiCard";
+import AccountTableRow from "../../components/admin/AccountTableRow";
+import AccountFormModal from "../../components/admin/AccountFormModal";
+import Pagination from "../../components/common/Pagination";
+import { useDebounce } from "../../hooks/useDebounce";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePage,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 
-// Danh sách vai trò nhân sự cửa hàng ánh xạ theo bảng ROLE trong database (chỉ gồm Admin và Shipper)
-const STAFF_ROLES = [
-  { role_id: 1, role_name: "Admin", display_name: "Administrator" },
-  { role_id: 2, role_name: "Shipper", display_name: "Delivery Staff" },
+// Vai trò mặc định khớp với bảng roles trong database (2: Admin, 3: Shipper)
+const DEFAULT_STAFF_ROLES = [
+  { role_id: 2, role_name: "Admin", display_name: "Administrator" },
+  { role_id: 3, role_name: "Shipper", display_name: "Delivery Staff" },
 ];
 
-// Dữ liệu tài khoản nhân sự mẫu ánh xạ theo bảng ACCOUNT trong database
-const INITIAL_STAFF_ACCOUNTS = [
-  {
-    account_id: 1,
-    role_id: 1,
-    username: "john_admin",
-    email: "admin@foodstore.com",
-    password: "••••••••",
-    created_at: "Jan 10, 2026",
-  },
-  {
-    account_id: 2,
-    role_id: 1,
-    username: "sarah_ops",
-    email: "sarah.admin@foodstore.com",
-    password: "••••••••",
-    created_at: "Feb 04, 2026",
-  },
-  {
-    account_id: 3,
-    role_id: 2,
-    username: "david_shipper",
-    email: "david.delivery@foodstore.com",
-    password: "••••••••",
-    created_at: "Mar 15, 2026",
-  },
-  {
-    account_id: 4,
-    role_id: 2,
-    username: "minh_delivery",
-    email: "minh.delivery@foodstore.com",
-    password: "••••••••",
-    created_at: "Apr 22, 2026",
-  },
-];
+function extractApiError(err, fallback) {
+  const data = err?.response?.data;
+  if (data?.errors) {
+    const firstKey = Object.keys(data.errors)[0];
+    if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
+      return data.errors[firstKey][0];
+    }
+  }
+  return data?.message || fallback;
+}
 
 export default function AdminEmployeePage() {
-  // Danh sách tài khoản nhân sự (chỉ giữ role_id 1: Admin và 2: Shipper, ưu tiên đọc từ localStorage)
-  const [accounts, setAccounts] = useState(() => {
-    try {
-      const saved = localStorage.getItem("admin_accounts_list");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const staffOnly = parsed.filter(
-            (acc) => acc.role_id === 1 || acc.role_id === 2,
-          );
-          if (staffOnly.length > 0) return staffOnly;
-        }
-      }
-    } catch {
-      // Fallback về dữ liệu mẫu khi lỗi JSON
-    }
-    return INITIAL_STAFF_ACCOUNTS;
+  const [accounts, setAccounts] = useState([]);
+  const [staffRoles, setStaffRoles] = useState(DEFAULT_STAFF_ROLES);
+  const [meta, setMeta] = useState({
+    total: 0,
+    admins: 0,
+    shippers: 0,
+    filtered_total: 0,
+    current_page: 1,
+    per_page: 10,
+    last_page: 1,
   });
-
-  // State lọc theo vai trò (0 = tất cả nhân sự) và ô tìm kiếm
   const [selectedRoleId, setSelectedRoleId] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebounce(searchQuery, 300);
+  const { page, perPage, setPage } = useResponsivePage(
+    PAGE_SIZE_PRESETS.ADMIN_TABLE,
+  );
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [loadedKey, setLoadedKey] = useState("");
+  const tableTopRef = useRef(null);
 
-  // State quản lý Modal thêm/chỉnh sửa tài khoản và Toast thông báo
+  const normalizedSearch = debouncedSearch.trim();
+  const queryKey = `${selectedRoleId}|${normalizedSearch}|${page}|${perPage}|${refreshTick}`;
+  const loading = loadedKey !== queryKey;
+
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
 
-  // Hiển thị thông báo ngắn trong 3 giây
-  const triggerToast = (text, type = "success") => {
+  const triggerToast = useCallback((text, type = "success") => {
     setToastMessage({ text, type });
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+    setTimeout(() => setToastMessage(null), 3200);
+  }, []);
 
-  // Lưu danh sách tài khoản nhân sự vào localStorage
-  const persistAccounts = (nextList) => {
-    setAccounts(nextList);
-    try {
-      localStorage.setItem("admin_accounts_list", JSON.stringify(nextList));
-    } catch {
-      // Bỏ qua nếu đầy bộ nhớ trình duyệt
-    }
-  };
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminEmployeesApi({
+      role_id: selectedRoleId > 0 ? selectedRoleId : undefined,
+      search: normalizedSearch || undefined,
+      page,
+      per_page: perPage,
+    })
+      .then((res) => {
+        if (cancelled) return;
+        if (Array.isArray(res?.data)) setAccounts(res.data);
+        if (Array.isArray(res?.roles) && res.roles.length > 0) {
+          setStaffRoles(res.roles);
+        }
+        if (res?.meta) {
+          setMeta((prev) => ({ ...prev, ...res.meta }));
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        triggerToast(
+          extractApiError(err, "Unable to load staff accounts from server."),
+          "error",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoadedKey(queryKey);
+      });
 
-  // Lấy tên vai trò theo mã role_id
-  const getRoleName = (roleId) =>
-    STAFF_ROLES.find((r) => r.role_id === Number(roleId))?.role_name ||
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedRoleId,
+    normalizedSearch,
+    page,
+    perPage,
+    refreshTick,
+    queryKey,
+    triggerToast,
+  ]);
+
+  const getRoleName = (roleId, fallbackName) =>
+    fallbackName ||
+    staffRoles.find((r) => r.role_id === Number(roleId))?.role_name ||
     "Shipper";
 
-  // Thống kê số lượng tài khoản theo từng vai trò cho các thẻ KPI
-  const roleStats = useMemo(() => {
-    const adminCount = accounts.filter((a) => a.role_id === 1).length;
-    const shipperCount = accounts.filter((a) => a.role_id === 2).length;
-    return {
-      total: accounts.length,
-      admins: adminCount,
-      shippers: shipperCount,
-    };
-  }, [accounts]);
+  const roleStats = {
+    total: Number(meta.total ?? 0),
+    admins: Number(meta.admins ?? 0),
+    shippers: Number(meta.shippers ?? 0),
+  };
 
-  // Lọc danh sách hiển thị theo tab vai trò và từ khóa tìm kiếm
-  const filteredAccounts = useMemo(() => {
-    const q = searchQuery.toLowerCase();
-    return accounts.filter((acc) => {
-      const matchRole =
-        selectedRoleId === 0 || acc.role_id === Number(selectedRoleId);
-      const matchSearch =
-        acc.username.toLowerCase().includes(q) ||
-        acc.email.toLowerCase().includes(q);
-      return matchRole && matchSearch;
-    });
-  }, [accounts, selectedRoleId, searchQuery]);
+  const handleSelectRole = (nextRoleId) => {
+    setSelectedRoleId(nextRoleId);
+    setPage(1);
+  };
 
-  // Mở Modal ở chế độ Thêm mới hoặc Chỉnh sửa tài khoản
+  const handleSearchChange = (nextValue) => {
+    setSearchQuery(nextValue);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    scrollToSectionTop(tableTopRef.current);
+  };
+
   const openCreateModal = () => {
     setEditingAccount(null);
     setIsModalOpen(true);
@@ -140,54 +156,49 @@ export default function AdminEmployeePage() {
     setIsModalOpen(true);
   };
 
-  // Xử lý lưu tài khoản sau khi submit form trong Modal
-  const handleSaveAccount = (formValues) => {
-    if (editingAccount) {
-      // Cập nhật thông tin tài khoản hiện có
-      const updatedList = accounts.map((acc) =>
-        acc.account_id === editingAccount.account_id
-          ? {
-              ...acc,
-              username: formValues.username,
-              email: formValues.email,
-              role_id: formValues.role_id,
-              password: formValues.password ? "••••••••" : acc.password,
-            }
-          : acc,
-      );
-      persistAccounts(updatedList);
-      triggerToast(`Updated account "${formValues.username}" successfully.`);
-    } else {
-      // Thêm tài khoản Admin hoặc Delivery Staff mới
-      const nextId =
-        accounts.reduce((max, acc) => Math.max(max, acc.account_id), 0) + 1;
-      const todayLabel = new Date().toLocaleDateString("en-US", {
-        month: "short",
-        day: "2-digit",
-        year: "numeric",
-      });
+  const handleSaveAccount = async (formValues) => {
+    try {
+      if (editingAccount) {
+        const res = await updateAdminEmployeeApi(editingAccount.account_id, {
+          username: formValues.username,
+          email: formValues.email,
+          role_id: Number(formValues.role_id),
+          password: formValues.password || "",
+        });
+        setRefreshTick((t) => t + 1);
+        triggerToast(
+          res?.message ||
+            `Updated account "${formValues.username}" successfully.`,
+        );
+      } else {
+        const res = await createAdminEmployeeApi({
+          username: formValues.username,
+          email: formValues.email,
+          role_id: Number(formValues.role_id),
+          password: formValues.password,
+        });
+        setPage(1);
+        setRefreshTick((t) => t + 1);
+        triggerToast(
+          res?.message ||
+            `Created new ${getRoleName(formValues.role_id)} account "${formValues.username}".`,
+        );
+      }
 
-      const newAccount = {
-        account_id: nextId,
-        role_id: formValues.role_id,
-        username: formValues.username,
-        email: formValues.email,
-        password: "••••••••",
-        created_at: todayLabel,
-      };
-      persistAccounts([newAccount, ...accounts]);
+      setIsModalOpen(false);
+      setEditingAccount(null);
+    } catch (err) {
       triggerToast(
-        `Created new ${getRoleName(formValues.role_id)} account "${formValues.username}".`,
+        extractApiError(err, "Failed to save staff account."),
+        "error",
       );
     }
-
-    setIsModalOpen(false);
-    setEditingAccount(null);
   };
 
-  // Xóa tài khoản (đảm bảo luôn giữ lại tối thiểu 1 tài khoản Admin)
-  const handleDeleteAccount = (account) => {
-    if (account.role_id === 1 && roleStats.admins <= 1) {
+  const handleDeleteAccount = async (account) => {
+    const isAdminAccount =
+      account.role_name?.toLowerCase() === "admin" || account.role_id === 2;
+    if (isAdminAccount && roleStats.admins <= 1) {
       triggerToast(
         "Cannot delete the last remaining Administrator account.",
         "error",
@@ -195,16 +206,24 @@ export default function AdminEmployeePage() {
       return;
     }
 
-    const remaining = accounts.filter(
-      (acc) => acc.account_id !== account.account_id,
-    );
-    persistAccounts(remaining);
-    triggerToast(`Removed account "${account.username}".`);
+    try {
+      const res = await deleteAdminEmployeeApi(account.account_id);
+      if (accounts.length <= 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        setRefreshTick((t) => t + 1);
+      }
+      triggerToast(res?.message || `Removed account "${account.username}".`);
+    } catch (err) {
+      triggerToast(
+        extractApiError(err, "Unable to delete staff account."),
+        "error",
+      );
+    }
   };
 
   return (
     <div className="min-h-screen flex flex-col font-sans bg-[var(--bg-main)] text-[var(--text-primary)] selection:bg-[var(--border-active)] selection:text-[var(--text-inverse)] pt-[72px]">
-      {/* Thông báo Toast nổi góc dưới bên phải */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-3 px-5 py-3.5 shadow-[var(--shadow-lg)] border-2 border-[var(--border-light)] bg-[var(--bg-dark)] text-[var(--text-inverse)]">
           {toastMessage.type === "error" ? (
@@ -222,8 +241,7 @@ export default function AdminEmployeePage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
-        {/* ================= 1. TIÊU ĐỀ TRANG & NÚT THÊM NHÂN SỰ ================= */}
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-8 w-full space-y-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
             <div className="inline-flex items-center gap-2 text-xs font-black text-[var(--btn-primary-default)] uppercase tracking-wider mb-2 bg-[var(--bg-badge-discount)] px-3.5 py-1 rounded-full border border-[var(--border-active)]/20">
@@ -247,7 +265,6 @@ export default function AdminEmployeePage() {
           </button>
         </div>
 
-        {/* ================= 2. THẺ KPI TỔNG QUAN NHÂN SỰ (TÁI SỬ DỤNG AdminKpiCard) ================= */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <AdminKpiCard
             title="Total Store Staff"
@@ -272,14 +289,15 @@ export default function AdminEmployeePage() {
           />
         </div>
 
-        {/* ================= 3. BẢNG DANH SÁCH TÀI KHOẢN NHÂN SỰ & BỘ LỌC ================= */}
-        <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden">
-          {/* Thanh lọc theo vai trò & tìm kiếm */}
+        <div
+          ref={tableTopRef}
+          className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden scroll-mt-24"
+        >
           <div className="p-6 border-b-2 border-[var(--border-divider)] flex flex-col xl:flex-row justify-between gap-4">
             <div className="flex items-center gap-2 overflow-x-auto pb-1">
               <button
                 type="button"
-                onClick={() => setSelectedRoleId(0)}
+                onClick={() => handleSelectRole(0)}
                 className={`px-4 py-2 rounded-full text-xs font-bold uppercase whitespace-nowrap border transition-all cursor-pointer ${
                   selectedRoleId === 0
                     ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
@@ -289,13 +307,13 @@ export default function AdminEmployeePage() {
                 All Staff ({roleStats.total})
               </button>
 
-              {STAFF_ROLES.map((role) => {
+              {staffRoles.map((role) => {
                 const isActive = selectedRoleId === role.role_id;
                 return (
                   <button
                     key={role.role_id}
                     type="button"
-                    onClick={() => setSelectedRoleId(role.role_id)}
+                    onClick={() => handleSelectRole(role.role_id)}
                     className={`px-4 py-2 rounded-full text-xs font-bold uppercase whitespace-nowrap border transition-all cursor-pointer ${
                       isActive
                         ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
@@ -308,7 +326,6 @@ export default function AdminEmployeePage() {
               })}
             </div>
 
-            {/* Ô tìm kiếm tài khoản */}
             <div className="relative w-full xl:w-80">
               <Search
                 size={16}
@@ -317,14 +334,13 @@ export default function AdminEmployeePage() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search by username or email..."
                 className="w-full pl-10 pr-4 py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]"
               />
             </div>
           </div>
 
-          {/* Bảng dữ liệu tài khoản */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse min-w-[720px]">
               <thead>
@@ -336,13 +352,26 @@ export default function AdminEmployeePage() {
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {filteredAccounts.length > 0 ? (
-                  filteredAccounts.map((acc) => (
+              <tbody
+                className={`divide-y divide-[var(--border-light)] text-sm transition-opacity ${
+                  loading && accounts.length > 0 ? "opacity-60" : ""
+                }`}
+              >
+                {loading && accounts.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-6 py-12 text-center text-xs font-medium text-[var(--text-muted)]"
+                    >
+                      Loading staff accounts...
+                    </td>
+                  </tr>
+                ) : accounts.length > 0 ? (
+                  accounts.map((acc) => (
                     <AccountTableRow
                       key={acc.account_id}
                       account={acc}
-                      roleName={getRoleName(acc.role_id)}
+                      roleName={getRoleName(acc.role_id, acc.role_name)}
                       onEdit={openEditModal}
                       onDelete={handleDeleteAccount}
                     />
@@ -360,14 +389,22 @@ export default function AdminEmployeePage() {
               </tbody>
             </table>
           </div>
+
+          <Pagination
+            currentPage={meta.current_page || page}
+            totalPages={meta.last_page || 1}
+            totalItems={meta.filtered_total ?? accounts.length}
+            perPage={meta.per_page || perPage}
+            onPageChange={handlePageChange}
+            variant="embedded"
+          />
         </div>
       </div>
 
-      {/* Modal thêm mới Admin/Shipper hoặc chỉnh sửa thông tin tài khoản */}
       {isModalOpen && (
         <AccountFormModal
           account={editingAccount}
-          roles={STAFF_ROLES}
+          roles={staffRoles}
           existingEmails={accounts.map((a) => a.email)}
           onClose={() => {
             setIsModalOpen(false);

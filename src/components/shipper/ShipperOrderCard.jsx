@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, memo } from "react";
 import {
   MapPin,
   Phone,
@@ -18,7 +18,7 @@ import OrderStatusBadge from "./OrderStatusBadge";
 import OrderProgressStepper from "./OrderProgressStepper";
 import OrderItemsList from "./OrderItemsList";
 
-export default function ShipperOrderCard({
+function ShipperOrderCard({
   order,
   mode = "pending", // "pending" | "history"
   onAcceptOrder,
@@ -221,3 +221,5 @@ export default function ShipperOrderCard({
     </div>
   );
 }
+
+export default memo(ShipperOrderCard);

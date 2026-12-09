@@ -1,7 +1,7 @@
 import { ArrowLeft, ArrowRight, ChevronRight, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
-import TopHeader from "../../components/TopHeader";
-import CartItem from "../../components/CartItem";
+import TopHeader from "../../components/common/TopHeader";
+import CartItem from "../../components/customer/CartItem";
 import { useCartStore } from "../../store/useCartStore";
 import {
   formatCurrency,
@@ -24,7 +24,7 @@ export default function CustomerCartPage() {
     <div className="min-h-[65vh] font-sans text-[var(--text-primary)] selection:bg-[var(--btn-primary-default)] selection:text-[var(--text-inverse)]">
       <TopHeader />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
         {/* 3. Đường dẫn và tiêu đề dùng cùng kiểu chữ, màu đỏ/kem như Home. */}
         <nav
           aria-label="Breadcrumb"

@@ -2,19 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  Banknote,
   CheckCircle2,
   ChevronRight,
   Coins,
   CreditCard,
   Lock,
+  Mail,
   MapPin,
   ShoppingBag,
+  Smartphone,
 } from "lucide-react";
-import { Link } from "react-router-dom";
-import CartItem from "../../components/CartItem";
-import CheckoutField from "../../components/CheckoutField";
-import CheckoutSection from "../../components/CheckoutSection";
-import TopHeader from "../../components/TopHeader";
+import { Link, useSearchParams } from "react-router-dom";
+import CartItem from "../../components/customer/CartItem";
+import CheckoutField from "../../components/customer/CheckoutField";
+import CheckoutSection from "../../components/customer/CheckoutSection";
+import PaymentGatewayPanel from "../../components/customer/PaymentGatewayPanel";
+import TopHeader from "../../components/common/TopHeader";
 import { fetchShippingInfosApi } from "../../api/customerApi";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
@@ -26,17 +30,41 @@ import {
   getCartSubtotal,
 } from "../../utils/cart";
 
+function getPaymentMethodMeta(paymentName = "") {
+  const lower = paymentName.toLowerCase();
+  if (lower.includes("momo")) {
+    return {
+      key: "momo",
+      icon: Smartphone,
+      badge: "QR + Demo",
+      description: "Scan MoMo QR / open MoMo Wallet or confirm via Demo Instant Pay.",
+      submitLabel: "Continue to MoMo Payment",
+    };
+  }
+  return {
+    key: "cod",
+    icon: Banknote,
+    badge: "Cash",
+    description: "Pay with cash directly to our delivery rider upon arrival.",
+    submitLabel: "Place order",
+  };
+}
+
 const actionStyle =
   "inline-flex items-center justify-center gap-2 rounded-full bg-[var(--btn-primary-default)] px-6 py-3.5 text-xs font-black uppercase tracking-wide text-[var(--text-inverse)] transition-colors hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:cursor-not-allowed disabled:bg-[var(--btn-primary-disabled)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]";
 const linkStyle =
   "rounded font-bold hover:text-[var(--btn-primary-default)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]";
 
 export default function CustomerCheckoutPage() {
+  const [searchParams] = useSearchParams();
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
   const cart = useCartStore((state) => state.cart);
   const paymentMethods = useCatalogStore((state) => state.paymentMethods);
   const placeOrder = useOrderStore((state) => state.placeOrder);
+  const refreshOrderPaymentStatus = useOrderStore(
+    (state) => state.refreshOrderPaymentStatus,
+  );
 
   const [shippingInfos, setShippingInfos] = useState([]);
   const [selectedAddressMode, setSelectedAddressMode] = useState("new");
@@ -44,11 +72,28 @@ export default function CustomerCheckoutPage() {
   const [usedPointInput, setUsedPointInput] = useState(0);
   const [saveShippingInfo, setSaveShippingInfo] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingPayment, setPendingPayment] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [formError, setFormError] = useState("");
   const confirmationHeading = useRef(null);
 
   const isLoggedIn = Boolean(token && user);
+  const paymentOrderQuery = Number(searchParams.get("payment_order") || 0);
+
+  useEffect(() => {
+    if (!isLoggedIn || !paymentOrderQuery) return;
+    refreshOrderPaymentStatus(paymentOrderQuery)
+      .then(({ order, paymentSession }) => {
+        if (!order) return;
+        if (String(order.payment_status || "").toUpperCase() === "PAID" || !paymentSession) {
+          setPendingPayment(null);
+          setReceipt(order);
+        } else {
+          setPendingPayment({ order, session: paymentSession });
+        }
+      })
+      .catch(() => {});
+  }, [isLoggedIn, paymentOrderQuery, refreshOrderPaymentStatus]);
 
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -72,9 +117,10 @@ export default function CustomerCheckoutPage() {
     if (receipt) confirmationHeading.current?.focus();
   }, [receipt]);
 
-  const items = receipt ? receipt.details : cart;
+  const activeOrder = receipt || pendingPayment?.order || null;
+  const items = activeOrder ? activeOrder.details : cart;
   const itemCount = getCartItemCount(items);
-  const subtotal = receipt ? receipt.total : getCartSubtotal(items);
+  const subtotal = activeOrder ? activeOrder.total : getCartSubtotal(items);
   const availablePoints = Number(user?.point || 0);
   const maxRedeemablePoints = Math.min(availablePoints, Math.floor(subtotal * 100));
   const effectiveUsedPoints = Math.max(
@@ -82,7 +128,13 @@ export default function CustomerCheckoutPage() {
     Math.min(Number(usedPointInput) || 0, maxRedeemablePoints),
   );
   const pointDiscount = effectiveUsedPoints / 100;
-  const finalTotal = receipt ? receipt.total : Math.max(0, subtotal - pointDiscount);
+  const finalTotal = activeOrder ? activeOrder.total : Math.max(0, subtotal - pointDiscount);
+
+  const activePaymentMethod =
+    paymentMethods.find(
+      (m) => m.payment_id === (selectedPaymentId ?? paymentMethods[0]?.payment_id),
+    ) || paymentMethods[0];
+  const activePaymentMeta = getPaymentMethodMeta(activePaymentMethod?.payment_name);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -118,8 +170,12 @@ export default function CustomerCheckoutPage() {
     setFormError("");
     setSubmitting(true);
     try {
-      const createdOrder = await placeOrder(payload);
-      setReceipt(createdOrder);
+      const { order: createdOrder, paymentSession } = await placeOrder(payload);
+      if (paymentSession && String(createdOrder.payment_status || "").toUpperCase() !== "PAID") {
+        setPendingPayment({ order: createdOrder, session: paymentSession });
+      } else {
+        setReceipt(createdOrder);
+      }
     } catch (error) {
       const apiErrors = error.response?.data?.errors;
       const firstError = apiErrors ? Object.values(apiErrors).flat()[0] : null;
@@ -137,7 +193,7 @@ export default function CustomerCheckoutPage() {
     <div className="min-h-[65vh] font-sans text-[var(--text-primary)] selection:bg-[var(--btn-primary-default)] selection:text-[var(--text-inverse)]">
       <TopHeader />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
         <nav
           aria-label="Breadcrumb"
           className="mb-6 flex flex-wrap items-center gap-2 text-xs font-bold text-[var(--text-secondary)]"
@@ -159,7 +215,7 @@ export default function CustomerCheckoutPage() {
           <h1 className="text-3xl font-black uppercase tracking-tight sm:text-4xl">
             Checkout
           </h1>
-          {!receipt && cart.length > 0 && (
+          {!activeOrder && cart.length > 0 && (
             <Link
               to="/cart"
               className={`${linkStyle} inline-flex items-center gap-2 text-sm text-[var(--text-secondary)]`}
@@ -217,11 +273,19 @@ export default function CustomerCheckoutPage() {
                   tabIndex={-1}
                   className="scroll-mt-24 text-2xl font-black uppercase tracking-tight focus:outline-none"
                 >
-                  Order placed successfully
+                  {String(receipt.payment_status || "").toUpperCase() === "PAID"
+                    ? "Payment successful & order confirmed"
+                    : "Order placed successfully"}
                 </h2>
                 <p className="mt-2 text-sm text-[var(--text-secondary)]">
-                  Order #{receipt.order_id} has been received and is now pending confirmation.
+                  Order #{receipt.order_id} has been received and is now pending kitchen confirmation.
                 </p>
+                {user?.email && (
+                  <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-main)] border border-[var(--border-light)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)]">
+                    <Mail size={13} className="text-[var(--btn-primary-default)]" />
+                    Confirmation email sent to <strong>{user.email}</strong>
+                  </p>
+                )}
                 <dl className="my-6 space-y-4 border-y border-[var(--border-divider)] py-5 text-sm">
                   <div>
                     <dt className="font-bold">Recipient</dt>
@@ -237,10 +301,29 @@ export default function CustomerCheckoutPage() {
                   </div>
                   <div>
                     <dt className="font-bold">Payment method</dt>
-                    <dd className="mt-1 text-[var(--text-secondary)]">
-                      {receipt.payment_name}
+                    <dd className="mt-1 flex flex-wrap items-center gap-2 text-[var(--text-secondary)]">
+                      <span>{receipt.payment_name}</span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-black uppercase ${
+                          String(receipt.payment_status || "").toUpperCase() === "PAID"
+                            ? "bg-[var(--bg-main)] text-[var(--status-success)] border border-[var(--status-success)]/40"
+                            : "bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+                        }`}
+                      >
+                        {String(receipt.payment_status || "").toUpperCase() === "PAID"
+                          ? "Paid"
+                          : "Pay on Delivery"}
+                      </span>
                     </dd>
                   </div>
+                  {receipt.payment_reference && (
+                    <div>
+                      <dt className="font-bold">Payment reference</dt>
+                      <dd className="mt-1 font-mono text-xs text-[var(--text-secondary)]">
+                        {receipt.payment_reference}
+                      </dd>
+                    </div>
+                  )}
                   {receipt.earned_point > 0 && (
                     <div>
                       <dt className="font-bold">Loyalty points earned</dt>
@@ -270,6 +353,15 @@ export default function CustomerCheckoutPage() {
                   </Link>
                 </div>
               </section>
+            ) : pendingPayment ? (
+              <PaymentGatewayPanel
+                order={pendingPayment.order}
+                paymentSession={pendingPayment.session}
+                onPaymentConfirmed={(confirmedOrder) => {
+                  setPendingPayment(null);
+                  setReceipt(confirmedOrder);
+                }}
+              />
             ) : (
               <form id="customer-checkout" onSubmit={handleSubmit} className="space-y-6">
                 <CheckoutSection title="Delivery details" icon={MapPin}>
@@ -400,15 +492,17 @@ export default function CustomerCheckoutPage() {
                 </CheckoutSection>
 
                 <CheckoutSection title="Payment method" icon={CreditCard}>
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {paymentMethods.map((method) => {
                       const isSelected =
                         (selectedPaymentId ?? paymentMethods[0]?.payment_id) ===
                         method.payment_id;
+                      const meta = getPaymentMethodMeta(method.payment_name);
+                      const MethodIcon = meta.icon;
                       return (
                         <label
                           key={method.payment_id}
-                          className={`flex cursor-pointer items-center gap-3 border-2 p-3.5 transition-colors ${
+                          className={`flex cursor-pointer items-start gap-3.5 border-2 p-3.5 transition-colors ${
                             isSelected
                               ? "border-[var(--btn-primary-default)] bg-[var(--bg-badge-discount)]"
                               : "border-[var(--border-light)] hover:border-[var(--border-divider)]"
@@ -420,11 +514,29 @@ export default function CustomerCheckoutPage() {
                             value={method.payment_id}
                             checked={isSelected}
                             onChange={() => setSelectedPaymentId(method.payment_id)}
-                            className="h-4 w-4 accent-[var(--btn-primary-default)]"
+                            className="mt-1 h-4 w-4 accent-[var(--btn-primary-default)]"
                           />
-                          <span className="font-bold text-sm text-[var(--text-primary)]">
-                            {method.payment_name}
-                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <MethodIcon
+                                size={16}
+                                className={
+                                  meta.key === "momo"
+                                    ? "text-[#A50064]"
+                                    : "text-[var(--btn-primary-default)]"
+                                }
+                              />
+                              <span className="font-black text-sm text-[var(--text-primary)]">
+                                {method.payment_name}
+                              </span>
+                              <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-divider)] px-2 py-0.5 text-[10px] font-black uppercase text-[var(--text-secondary)]">
+                                {meta.badge}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                              {meta.description}
+                            </p>
+                          </div>
                         </label>
                       );
                     })}
@@ -473,7 +585,7 @@ export default function CustomerCheckoutPage() {
               <ul className="space-y-3">
                 {items.map((item) => (
                   <li key={item.order_detail_id ?? item.cart_detail_id}>
-                    <CartItem item={item} compact readOnly={Boolean(receipt)} />
+                    <CartItem item={item} compact readOnly={Boolean(activeOrder)} />
                   </li>
                 ))}
               </ul>
@@ -483,7 +595,7 @@ export default function CustomerCheckoutPage() {
                   <dt>Items</dt>
                   <dd className="font-bold">{itemCount}</dd>
                 </div>
-                {!receipt && pointDiscount > 0 && (
+                {!activeOrder && pointDiscount > 0 && (
                   <div className="flex justify-between gap-3 text-[var(--status-success)]">
                     <dt>Points discount ({effectiveUsedPoints} pts)</dt>
                     <dd className="font-bold">-{formatCurrency(pointDiscount)}</dd>
@@ -506,14 +618,14 @@ export default function CustomerCheckoutPage() {
                 </p>
               )}
 
-              {!receipt && (
+              {!activeOrder && (
                 <button
                   type="submit"
                   form="customer-checkout"
                   disabled={submitting}
                   className={`${actionStyle} mt-6 w-full cursor-pointer`}
                 >
-                  {submitting ? "Placing order..." : "Place order"}{" "}
+                  {submitting ? "Processing order..." : activePaymentMeta.submitLabel}{" "}
                   <ArrowRight size={16} aria-hidden="true" />
                 </button>
               )}

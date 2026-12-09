@@ -1,9 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Star, CheckCircle2, Utensils, Clock, Lock, ArrowRight } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useOrderStore } from "../../store/useOrderStore";
 import { formatOrderDate } from "../../utils/orderHistory";
+import Pagination from "../../components/common/Pagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePage,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 
 const RATING_FILTER_TABS = [
   { key: "ALL", label: "All Completed" },
@@ -15,24 +21,35 @@ export default function CustomerRatingPage() {
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
   const orders = useOrderStore((state) => state.orders);
+  const meta = useOrderStore((state) => state.meta);
   const loading = useOrderStore((state) => state.loading);
   const fetchOrders = useOrderStore((state) => state.fetchOrders);
   const rateOrder = useOrderStore((state) => state.rateOrder);
 
   const [filterTab, setFilterTab] = useState("ALL");
+  const { page, perPage, setPage } = useResponsivePage(
+    PAGE_SIZE_PRESETS.ORDER_LIST,
+  );
   const [selectedStarsMap, setSelectedStarsMap] = useState({});
   const [hoveredStarsMap, setHoveredStarsMap] = useState({});
   const [submittingOrderId, setSubmittingOrderId] = useState(null);
   const [lastRatedOrderId, setLastRatedOrderId] = useState(null);
   const [submitError, setSubmitError] = useState("");
+  const listTopRef = useRef(null);
 
   const isLoggedIn = Boolean(token && user);
 
   useEffect(() => {
-    if (isLoggedIn) {
-      fetchOrders({ status: "COMPLETED" });
-    }
-  }, [isLoggedIn, fetchOrders]);
+    if (!isLoggedIn) return;
+    const params = {
+      status: "COMPLETED",
+      page,
+      per_page: perPage,
+    };
+    if (filterTab === "UNRATED") params.rated = "unrated";
+    if (filterTab === "RATED") params.rated = "rated";
+    fetchOrders(params);
+  }, [isLoggedIn, fetchOrders, filterTab, page, perPage]);
 
   const completedOrders = orders.filter(
     (order) => String(order.current_status || "").toUpperCase() === "COMPLETED",
@@ -41,11 +58,12 @@ export default function CustomerRatingPage() {
   const unratedCount = completedOrders.filter((o) => Number(o.rating) === 0).length;
   const ratedCount = completedOrders.filter((o) => Number(o.rating) > 0).length;
 
-  const filteredOrders = completedOrders.filter((order) => {
-    if (filterTab === "UNRATED") return Number(order.rating) === 0;
-    if (filterTab === "RATED") return Number(order.rating) > 0;
-    return true;
-  });
+  const filteredOrders = completedOrders;
+
+  const handleFilterChange = (nextTab) => {
+    setFilterTab(nextTab);
+    setPage(1);
+  };
 
   const handleSelectStar = (orderId, starValue) => {
     setSelectedStarsMap((prev) => ({
@@ -82,7 +100,7 @@ export default function CustomerRatingPage() {
   return (
     <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] font-sans pb-14">
       <section className="bg-[var(--bg-dark)] text-[var(--text-inverse)] border-b-4 border-[var(--btn-primary-default)] py-8">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[var(--btn-secondary-default)] text-[var(--text-inverse)] text-xs font-black uppercase tracking-wider mb-2">
               <Star size={13} fill="currentColor" />
@@ -100,7 +118,7 @@ export default function CustomerRatingPage() {
         </div>
       </section>
 
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-5">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 space-y-5">
         {!isLoggedIn ? (
           <div className="bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-divider)] p-10 text-center space-y-3">
             <Lock
@@ -144,28 +162,34 @@ export default function CustomerRatingPage() {
               </div>
             )}
 
-            <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-3.5 shadow-[var(--shadow-sm)] flex flex-wrap items-center justify-between gap-3">
+            <div
+              ref={listTopRef}
+              className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-3.5 shadow-[var(--shadow-sm)] flex flex-wrap items-center justify-between gap-3"
+            >
               <div className="flex items-center gap-2 overflow-x-auto">
                 {RATING_FILTER_TABS.map((tab) => {
                   const isActive = filterTab === tab.key;
                   const count =
-                    tab.key === "ALL"
-                      ? completedOrders.length
-                      : tab.key === "UNRATED"
-                        ? unratedCount
-                        : ratedCount;
+                    isActive
+                      ? meta.total
+                      : tab.key === "ALL"
+                        ? completedOrders.length
+                        : tab.key === "UNRATED"
+                          ? unratedCount
+                          : ratedCount;
                   return (
                     <button
                       key={tab.key}
                       type="button"
-                      onClick={() => setFilterTab(tab.key)}
+                      onClick={() => handleFilterChange(tab.key)}
                       className={`px-4 py-1.5 rounded-full font-black text-xs uppercase tracking-wider border-2 transition-all whitespace-nowrap cursor-pointer ${
                         isActive
                           ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
                           : "bg-[var(--bg-main)] text-[var(--text-primary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)]"
                       }`}
                     >
-                      {tab.label} ({count})
+                      {tab.label}
+                      {isActive ? ` (${count})` : ""}
                     </button>
                   );
                 })}
@@ -196,7 +220,7 @@ export default function CustomerRatingPage() {
                 {filterTab !== "ALL" && (
                   <button
                     type="button"
-                    onClick={() => setFilterTab("ALL")}
+                    onClick={() => handleFilterChange("ALL")}
                     className="px-5 py-2 rounded-full bg-[var(--btn-primary-default)] text-[var(--text-inverse)] font-black text-xs uppercase cursor-pointer"
                   >
                     Show All Completed Orders
@@ -327,6 +351,16 @@ export default function CustomerRatingPage() {
                     </div>
                   );
                 })}
+                <Pagination
+                  currentPage={meta.current_page}
+                  totalPages={meta.last_page}
+                  totalItems={meta.total}
+                  perPage={meta.per_page}
+                  onPageChange={(nextPage) => {
+                    setPage(nextPage);
+                    scrollToSectionTop(listTopRef.current);
+                  }}
+                />
               </div>
             )}
           </>

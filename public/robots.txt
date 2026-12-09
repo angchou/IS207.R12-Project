@@ -1,0 +1,13 @@
+User-agent: *
+Allow: /
+Allow: /home
+Allow: /menu
+Disallow: /admin/
+Disallow: /shipper/
+Disallow: /auth/
+Disallow: /cart
+Disallow: /checkout
+Disallow: /history
+Disallow: /rating
+
+Sitemap: /sitemap.xml

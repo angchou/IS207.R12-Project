@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { Link } from "react-router-dom";
 import {
   LayoutDashboard,
   DollarSign,
@@ -6,253 +7,174 @@ import {
   Users,
   Star,
   Flame,
+  RefreshCw,
+  AlertCircle,
 } from "lucide-react";
-import { MOCK_PRODUCTS, MOCK_COMBOS } from "../../data/mockData";
-import AdminKpiCard from "../../components/AdminKpiCard";
-import AdminRevenueChart from "../../components/AdminRevenueChart";
-import AdminRecentOrdersTable from "../../components/AdminRecentOrdersTable";
+import {
+  fetchAdminDashboardApi,
+  fetchAdminOrdersApi,
+} from "../../api/adminApi";
+import AdminKpiCard from "../../components/admin/AdminKpiCard";
+import AdminRevenueChart from "../../components/admin/AdminRevenueChart";
+import AdminRecentOrdersTable from "../../components/admin/AdminRecentOrdersTable";
+import { useDebounce } from "../../hooks/useDebounce";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePage,
+} from "../../hooks/useResponsivePageSize";
 
-// Dữ liệu thống kê theo khung thời gian (Today / 7 Days / 30 Days)
-const REPORT_BY_TIMEFRAME = {
-  today: {
-    label: "Today",
-    revenue: "$4,820.50",
-    revenueTrend: "+12.4%",
-    ordersCount: "128",
-    ordersTrend: "+8.1%",
-    customers: "342",
-    customersTrend: "+15 new",
-    avgRating: "4.85 / 5.0",
-    ratingSubtext: "From 96 rated orders",
-    daily: [
-      { label: "08:00", revenue: 320, orders: 12 },
-      { label: "10:00", revenue: 540, orders: 18 },
-      { label: "12:00", revenue: 1180, orders: 34 },
-      { label: "14:00", revenue: 610, orders: 19 },
-      { label: "16:00", revenue: 490, orders: 14 },
-      { label: "18:00", revenue: 1020, orders: 21 },
-      { label: "20:00", revenue: 660.5, orders: 10 },
-    ],
+const EMPTY_DASHBOARD = {
+  timeframe: "today",
+  label: "Today",
+  kpi: {
+    revenue: 0,
+    revenue_formatted: "$0.00",
+    revenue_trend: "0%",
+    orders_count: 0,
+    orders_trend: "0%",
+    active_orders_count: 0,
+    customers_count: 0,
+    customers_trend: "+0 new",
+    avg_rating_formatted: "0.00 / 5.0",
+    rating_subtext: "From 0 rated orders",
   },
-  week: {
-    label: "Last 7 Days",
-    revenue: "$31,450.00",
-    revenueTrend: "+16.8%",
-    ordersCount: "842",
-    ordersTrend: "+11.2%",
-    customers: "1,240",
-    customersTrend: "+94 new",
-    avgRating: "4.88 / 5.0",
-    ratingSubtext: "From 612 rated orders",
-    daily: [
-      { label: "Mon", revenue: 3420, orders: 95 },
-      { label: "Tue", revenue: 3890, orders: 108 },
-      { label: "Wed", revenue: 4120, orders: 116 },
-      { label: "Thu", revenue: 4580, orders: 124 },
-      { label: "Fri", revenue: 5340, orders: 142 },
-      { label: "Sat", revenue: 5620, orders: 151 },
-      { label: "Sun", revenue: 4480, orders: 106 },
-    ],
-  },
-  month: {
-    label: "Last 30 Days",
-    revenue: "$128,940.00",
-    revenueTrend: "+21.5%",
-    ordersCount: "3,410",
-    ordersTrend: "+14.9%",
-    customers: "4,820",
-    customersTrend: "+380 new",
-    avgRating: "4.86 / 5.0",
-    ratingSubtext: "From 2,490 rated orders",
-    daily: [
-      { label: "Wk 1", revenue: 28400, orders: 760 },
-      { label: "Wk 2", revenue: 31200, orders: 830 },
-      { label: "Wk 3", revenue: 33890, orders: 895 },
-      { label: "Wk 4", revenue: 35450, orders: 925 },
-    ],
+  daily: [],
+  payment_breakdown: [],
+  top_menu_items: [],
+  status_summary: {
+    Completed: 0,
+    Delivering: 0,
+    Preparing: 0,
+    Pending: 0,
+    Canceled: 0,
   },
 };
 
-// Tỉ trọng phương thức thanh toán (dựa trên bảng PAYMENT_METHOD & ORDER)
-const PAYMENT_BREAKDOWN = [
-  {
-    name: "E-Wallet",
-    share: 42,
-    count: 54,
-    color: "var(--btn-primary-default)",
-  },
-  {
-    name: "Credit Card",
-    share: 28,
-    count: 36,
-    color: "var(--btn-secondary-default)",
-  },
-  {
-    name: "Cash on Delivery",
-    share: 20,
-    count: 25,
-    color: "var(--btn-accent-default)",
-  },
-  {
-    name: "Bank Transfer",
-    share: 10,
-    count: 13,
-    color: "var(--status-info)",
-  },
-];
-
-// Dữ liệu đơn hàng mẫu mô phỏng bảng ORDER, ORDER_STATUS, STATUS, PAYMENT_METHOD, ACCOUNT
-const MOCK_ORDERS = [
-  {
-    order_id: 1041,
-    order_code: "#ORD-1041",
-    receiver_name: "Alex Johnson",
-    phone_number: "0901234567",
-    full_address: "123 Le Loi Street, Ben Nghe Ward, District 1, HCMC",
-    payment_name: "E-Wallet",
-    shipper_name: "David Tran",
-    total: 34.48,
-    earned_point: 344,
-    used_point: 50,
-    customer_note: "Extra spicy dipping sauce on the side, please.",
-    cancel_reason: "",
-    rating: 5,
-    status_name: "Completed",
-    created_at: "Nov 19, 2026 17:40",
-  },
-  {
-    order_id: 1042,
-    order_code: "#ORD-1042",
-    receiver_name: "Emily Carter",
-    phone_number: "0912445789",
-    full_address: "45 Nguyen Hue Blvd, District 1, HCMC",
-    payment_name: "Credit Card",
-    shipper_name: "Minh Nguyen",
-    total: 24.99,
-    earned_point: 249,
-    used_point: 0,
-    customer_note: "Call upon arrival at lobby.",
-    cancel_reason: "",
-    rating: 0,
-    status_name: "Delivering",
-    created_at: "Nov 19, 2026 17:52",
-  },
-  {
-    order_id: 1043,
-    order_code: "#ORD-1043",
-    receiver_name: "Michael Lee",
-    phone_number: "0988776543",
-    full_address: "88 Dien Bien Phu, Binh Thanh District, HCMC",
-    payment_name: "Cash on Delivery",
-    shipper_name: "",
-    total: 41.2,
-    earned_point: 412,
-    used_point: 100,
-    customer_note: "No pickles in both burgers.",
-    cancel_reason: "",
-    rating: 0,
-    status_name: "Preparing",
-    created_at: "Nov 19, 2026 18:01",
-  },
-  {
-    order_id: 1044,
-    order_code: "#ORD-1044",
-    receiver_name: "Sophia Pham",
-    phone_number: "0933556112",
-    full_address: "12 Tran Hung Dao, District 5, HCMC",
-    payment_name: "Bank Transfer",
-    shipper_name: "",
-    total: 18.5,
-    earned_point: 185,
-    used_point: 0,
-    customer_note: "",
-    cancel_reason: "",
-    rating: 0,
-    status_name: "Pending",
-    created_at: "Nov 19, 2026 18:05",
-  },
-  {
-    order_id: 1045,
-    order_code: "#ORD-1045",
-    receiver_name: "Daniel Vo",
-    phone_number: "0977112233",
-    full_address: "210 Vo Van Ngan, Thu Duc City, HCMC",
-    payment_name: "E-Wallet",
-    shipper_name: "David Tran",
-    total: 22.0,
-    earned_point: 0,
-    used_point: 0,
-    customer_note: "",
-    cancel_reason: "Customer changed delivery address outside service zone.",
-    rating: 0,
-    status_name: "Canceled",
-    created_at: "Nov 19, 2026 16:50",
-  },
-  {
-    order_id: 1046,
-    order_code: "#ORD-1046",
-    receiver_name: "Hannah Nguyen",
-    phone_number: "0909887766",
-    full_address: "55 Phan Xich Long, Phu Nhuan District, HCMC",
-    payment_name: "Credit Card",
-    shipper_name: "Minh Nguyen",
-    total: 29.97,
-    earned_point: 299,
-    used_point: 0,
-    customer_note: "Leave with building receptionist.",
-    cancel_reason: "",
-    rating: 5,
-    status_name: "Completed",
-    created_at: "Nov 19, 2026 16:15",
-  },
-];
-
 export default function AdminHomePage() {
-  // Khung thời gian báo cáo đang chọn: today | week | month
   const [timeframe, setTimeframe] = useState("today");
-  const currentReport = REPORT_BY_TIMEFRAME[timeframe];
+  const [dashboard, setDashboard] = useState(EMPTY_DASHBOARD);
+  const [orders, setOrders] = useState([]);
+  const [ordersMeta, setOrdersMeta] = useState({
+    current_page: 1,
+    per_page: 10,
+    total: 0,
+    last_page: 1,
+  });
+  const {
+    page: ordersPage,
+    perPage: ordersPerPage,
+    setPage: setOrdersPage,
+  } = useResponsivePage(PAGE_SIZE_PRESETS.ADMIN_TABLE);
+  const [orderStatusFilter, setOrderStatusFilter] = useState("All");
+  const [orderSearchQuery, setOrderSearchQuery] = useState("");
+  const debouncedOrderSearch = useDebounce(orderSearchQuery, 300);
+  const [ordersRefreshTick, setOrdersRefreshTick] = useState(0);
+  const [loadedOrdersKey, setLoadedOrdersKey] = useState("");
 
-  // Lấy top 4 món ăn / combo nổi bật dựa trên lượt đánh giá (từ MOCK_PRODUCTS & MOCK_COMBOS)
-  const topMenuItems = useMemo(() => {
-    const productList = MOCK_PRODUCTS.slice(0, 3).map((p) => ({
-      id: `p-${p.product_id}`,
-      name: p.product_name,
-      image: p.image,
-      price: p.sizes?.[0]?.price || 0,
-      reviews: p.review_count || 0,
-      rating: p.rating || 4.8,
-      badge: "Menu",
-    }));
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-    const featuredCombo = MOCK_COMBOS[0]
-      ? [
-          {
-            id: `c-${MOCK_COMBOS[0].combo_id}`,
-            name: MOCK_COMBOS[0].combo_name,
-            image: MOCK_COMBOS[0].image,
-            price: MOCK_COMBOS[0].price,
-            reviews: 245,
-            rating: 4.9,
-            badge: MOCK_COMBOS[0].badge,
-          },
-        ]
-      : [];
+  const normalizedOrderSearch = debouncedOrderSearch.trim();
+  const ordersQueryKey = `${ordersPage}|${ordersPerPage}|${orderStatusFilter}|${normalizedOrderSearch}|${ordersRefreshTick}`;
+  const ordersLoading = loadedOrdersKey !== ordersQueryKey;
 
-    return [...featuredCombo, ...productList];
-  }, []);
+  const handleRefresh = useCallback(
+    async (tf = timeframe) => {
+      setLoading(true);
+      setError(null);
+      setOrdersRefreshTick((tick) => tick + 1);
+      try {
+        const dashRes = await fetchAdminDashboardApi(tf);
+        if (dashRes?.data) setDashboard(dashRes.data);
+      } catch (err) {
+        setError(
+          err?.response?.data?.message ||
+            "Unable to load dashboard analytics from server.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [timeframe],
+  );
 
-  // Thống kê nhanh số lượng đơn theo trạng thái hiện tại
-  const statusSummary = useMemo(() => {
-    const counts = { Completed: 0, Delivering: 0, Preparing: 0, Pending: 0, Canceled: 0 };
-    MOCK_ORDERS.forEach((o) => {
-      if (counts[o.status_name] !== undefined) counts[o.status_name] += 1;
-    });
-    return counts;
-  }, []);
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminDashboardApi(timeframe)
+      .then((dashRes) => {
+        if (cancelled) return;
+        if (dashRes?.data) setDashboard(dashRes.data);
+        setError(null);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(
+          err?.response?.data?.message ||
+            "Unable to load dashboard analytics from server.",
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [timeframe]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminOrdersApi({
+      page: ordersPage,
+      per_page: ordersPerPage,
+      status: orderStatusFilter !== "All" ? orderStatusFilter : undefined,
+      search: normalizedOrderSearch || undefined,
+    })
+      .then((ordersRes) => {
+        if (cancelled) return;
+        if (Array.isArray(ordersRes?.data)) setOrders(ordersRes.data);
+        if (ordersRes?.meta) setOrdersMeta(ordersRes.meta);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadedOrdersKey(ordersQueryKey);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    ordersPage,
+    ordersPerPage,
+    orderStatusFilter,
+    normalizedOrderSearch,
+    ordersRefreshTick,
+    ordersQueryKey,
+  ]);
+
+  const handleOrderStatusChange = (nextStatus) => {
+    setOrderStatusFilter(nextStatus);
+    setOrdersPage(1);
+  };
+
+  const handleOrderSearchChange = (nextSearch) => {
+    setOrderSearchQuery(nextSearch);
+    setOrdersPage(1);
+  };
+
+  const handleOrdersPageChange = (nextPage) => {
+    setOrdersPage(nextPage);
+  };
+
+  const kpi = dashboard.kpi || EMPTY_DASHBOARD.kpi;
+  const statusSummary = dashboard.status_summary || EMPTY_DASHBOARD.status_summary;
+  const topMenuItems = dashboard.top_menu_items || [];
+  const paymentBreakdown = dashboard.payment_breakdown || [];
+  const dailyData = dashboard.daily || [];
 
   return (
     <div className="min-h-screen flex flex-col font-sans bg-[var(--bg-main)] text-[var(--text-primary)] selection:bg-[var(--border-active)] selection:text-[var(--text-inverse)] pt-[72px]">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 w-full space-y-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-8 w-full space-y-8">
         {/* ================= 1. TIÊU ĐỀ DASHBOARD & BỘ CHỌN THỜI GIAN ================= */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
@@ -269,7 +191,7 @@ export default function AdminHomePage() {
           </div>
 
           {/* Nút chuyển đổi khung thời gian báo cáo (bo 50%) */}
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {[
               { id: "today", label: "Today" },
               { id: "week", label: "7 Days" },
@@ -288,40 +210,65 @@ export default function AdminHomePage() {
                 {tf.label}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => handleRefresh(timeframe)}
+              disabled={loading}
+              title="Refresh Dashboard"
+              className="p-2 rounded-full bg-[var(--bg-surface)] text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] transition-all cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+            </button>
           </div>
         </div>
+
+        {error && (
+          <div className="bg-[var(--bg-badge-discount)] border-2 border-[var(--status-error)] p-4 flex items-center justify-between gap-3 text-xs font-bold text-[var(--status-error)]">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              <span>{error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => handleRefresh(timeframe)}
+              className="px-4 py-1.5 rounded-full bg-[var(--bg-surface)] border border-[var(--status-error)] uppercase cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* ================= 2. CÁC THẺ KPI CHÍNH ================= */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           <AdminKpiCard
-            title={`Gross Revenue (${currentReport.label})`}
-            value={currentReport.revenue}
-            trend={currentReport.revenueTrend}
+            title={`Gross Revenue (${dashboard.label})`}
+            value={kpi.revenue_formatted}
+            trend={kpi.revenue_trend}
             subtext="vs previous period"
             icon={<DollarSign size={22} />}
             accentColor="var(--btn-primary-default)"
           />
           <AdminKpiCard
-            title={`Total Orders (${currentReport.label})`}
-            value={currentReport.ordersCount}
-            trend={currentReport.ordersTrend}
+            title={`Total Orders (${dashboard.label})`}
+            value={String(kpi.orders_count ?? 0)}
+            trend={kpi.orders_trend}
             subtext={`${statusSummary.Preparing + statusSummary.Delivering} active now`}
             icon={<ShoppingBag size={22} />}
             accentColor="var(--btn-secondary-default)"
           />
           <AdminKpiCard
             title="Active Customers"
-            value={currentReport.customers}
-            trend={currentReport.customersTrend}
+            value={String(kpi.customers_count ?? 0)}
+            trend={kpi.customers_trend}
             subtext="Loyalty members"
             icon={<Users size={22} />}
             accentColor="var(--status-info)"
           />
           <AdminKpiCard
             title="Store Rating"
-            value={currentReport.avgRating}
+            value={kpi.avg_rating_formatted}
             trend="Top Rated"
-            subtext={currentReport.ratingSubtext}
+            subtext={kpi.rating_subtext}
             icon={<Star size={22} />}
             accentColor="var(--status-success)"
           />
@@ -332,9 +279,9 @@ export default function AdminHomePage() {
           {/* Cột trái (8 cột): Biểu đồ doanh thu & thanh toán */}
           <div className="lg:col-span-8">
             <AdminRevenueChart
-              dailyData={currentReport.daily}
-              paymentBreakdown={PAYMENT_BREAKDOWN}
-              timeframeLabel={currentReport.label}
+              dailyData={dailyData}
+              paymentBreakdown={paymentBreakdown}
+              timeframeLabel={dashboard.label}
             />
           </div>
 
@@ -344,48 +291,59 @@ export default function AdminHomePage() {
             <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] p-5 space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--border-light)] pb-3">
                 <h2 className="text-base font-black uppercase text-[var(--text-primary)] flex items-center gap-2">
-                  <Flame size={18} className="text-[var(--btn-primary-default)]" />
+                  <Flame
+                    size={18}
+                    className="text-[var(--btn-primary-default)]"
+                  />
                   Top Selling Items
                 </h2>
-                <a
-                  href="/admin/product"
+                <Link
+                  to="/admin/product"
                   className="text-xs font-bold uppercase text-[var(--btn-primary-default)] hover:underline"
                 >
                   Manage
-                </a>
+                </Link>
               </div>
 
               <div className="space-y-3">
-                {topMenuItems.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center gap-3 p-2.5 bg-[var(--bg-main)] border border-[var(--border-light)]"
-                  >
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      className="w-12 h-12 object-cover border border-[var(--border-divider)] shrink-0"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-bold text-[var(--text-primary)] truncate">
-                        {item.name}
-                      </p>
-                      <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[var(--text-muted)]">
-                        <span className="inline-flex items-center gap-0.5 font-bold text-[var(--text-secondary)]">
-                          <Star
-                            size={11}
-                            className="text-[var(--color-rating-star)] fill-[var(--color-rating-star)]"
-                          />
-                          {item.rating}
-                        </span>
-                        <span>({item.reviews} reviews)</span>
+                {topMenuItems.length > 0 ? (
+                  topMenuItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center gap-3 p-2.5 bg-[var(--bg-main)] border border-[var(--border-light)]"
+                    >
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                        className="w-12 h-12 object-cover border border-[var(--border-divider)] shrink-0"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs font-bold text-[var(--text-primary)] truncate">
+                          {item.name}
+                        </p>
+                        <div className="flex items-center gap-2 mt-0.5 text-[11px] text-[var(--text-muted)]">
+                          <span className="inline-flex items-center gap-0.5 font-bold text-[var(--text-secondary)]">
+                            <Star
+                              size={11}
+                              className="text-[var(--color-rating-star)] fill-[var(--color-rating-star)]"
+                            />
+                            {Number(item.rating || 0).toFixed(1)}
+                          </span>
+                          <span>({item.reviews || 0} reviews)</span>
+                        </div>
                       </div>
+                      <span className="text-sm font-black text-[var(--color-price)] shrink-0">
+                        ${Number(item.price || 0).toFixed(2)}
+                      </span>
                     </div>
-                    <span className="text-sm font-black text-[var(--color-price)] shrink-0">
-                      ${item.price.toFixed(2)}
-                    </span>
-                  </div>
-                ))}
+                  ))
+                ) : (
+                  <p className="text-xs text-[var(--text-muted)] text-center py-4">
+                    No menu items available yet.
+                  </p>
+                )}
               </div>
             </div>
 
@@ -400,7 +358,8 @@ export default function AdminHomePage() {
                     Pending / Kitchen
                   </span>
                   <span className="text-lg font-black text-[var(--status-warning)]">
-                    {statusSummary.Pending + statusSummary.Preparing}
+                    {(statusSummary.Pending || 0) +
+                      (statusSummary.Preparing || 0)}
                   </span>
                 </div>
                 <div className="p-3 bg-[var(--bg-main)] border border-[var(--border-light)]">
@@ -408,7 +367,7 @@ export default function AdminHomePage() {
                     Out for Delivery
                   </span>
                   <span className="text-lg font-black text-[var(--status-info)]">
-                    {statusSummary.Delivering}
+                    {statusSummary.Delivering || 0}
                   </span>
                 </div>
                 <div className="p-3 bg-[var(--bg-main)] border border-[var(--border-light)]">
@@ -416,7 +375,7 @@ export default function AdminHomePage() {
                     Completed
                   </span>
                   <span className="text-lg font-black text-[var(--status-success)]">
-                    {statusSummary.Completed}
+                    {statusSummary.Completed || 0}
                   </span>
                 </div>
                 <div className="p-3 bg-[var(--bg-main)] border border-[var(--border-light)]">
@@ -424,7 +383,7 @@ export default function AdminHomePage() {
                     Canceled
                   </span>
                   <span className="text-lg font-black text-[var(--status-error)]">
-                    {statusSummary.Canceled}
+                    {statusSummary.Canceled || 0}
                   </span>
                 </div>
               </div>
@@ -433,7 +392,16 @@ export default function AdminHomePage() {
         </div>
 
         {/* ================= 4. BẢNG ĐƠN HÀNG GẦN ĐÂY ================= */}
-        <AdminRecentOrdersTable orders={MOCK_ORDERS} />
+        <AdminRecentOrdersTable
+          orders={orders}
+          loading={ordersLoading}
+          statusFilter={orderStatusFilter}
+          onStatusFilterChange={handleOrderStatusChange}
+          searchQuery={orderSearchQuery}
+          onSearchQueryChange={handleOrderSearchChange}
+          paginationMeta={ordersMeta}
+          onPageChange={handleOrdersPageChange}
+        />
       </div>
     </div>
   );

@@ -1,7 +1,8 @@
 import { create } from "zustand";
-import { fetchCatalogApi } from "../api/customerApi";
+import { fetchActiveBannerApi, fetchCatalogApi } from "../api/customerApi";
 
 let inFlightRequest = null;
+let inFlightBannerRequest = null;
 
 export const useCatalogStore = create((set, get) => ({
   categories: [{ category_id: 0, category_name: "All Menu" }],
@@ -9,9 +10,42 @@ export const useCatalogStore = create((set, get) => ({
   combos: [],
   addons: [],
   paymentMethods: [],
+  activeBanner: null,
+  bannerLoaded: false,
   loaded: false,
   loading: false,
   error: null,
+
+  invalidateCatalog: () => {
+    set({ loaded: false, bannerLoaded: false });
+  },
+
+  fetchActiveBanner: async (force = false) => {
+    const state = get();
+    if (state.bannerLoaded && !force) {
+      return state.activeBanner;
+    }
+
+    if (inFlightBannerRequest && !force) {
+      return inFlightBannerRequest;
+    }
+
+    inFlightBannerRequest = fetchActiveBannerApi()
+      .then((res) => {
+        const banner = res?.data ?? null;
+        set({ activeBanner: banner, bannerLoaded: true });
+        return banner;
+      })
+      .catch(() => {
+        set({ bannerLoaded: true });
+        return get().activeBanner;
+      })
+      .finally(() => {
+        inFlightBannerRequest = null;
+      });
+
+    return inFlightBannerRequest;
+  },
 
   fetchCatalog: async (force = false) => {
     const state = get();
@@ -27,7 +61,9 @@ export const useCatalogStore = create((set, get) => ({
 
     inFlightRequest = fetchCatalogApi()
       .then((data) => {
-        const dbCategories = Array.isArray(data?.categories) ? data.categories : [];
+        const dbCategories = Array.isArray(data?.categories)
+          ? data.categories
+          : [];
         const categories = [
           { category_id: 0, category_name: "All Menu" },
           ...dbCategories,
@@ -38,7 +74,9 @@ export const useCatalogStore = create((set, get) => ({
           products: Array.isArray(data?.products) ? data.products : [],
           combos: Array.isArray(data?.combos) ? data.combos : [],
           addons: Array.isArray(data?.addons) ? data.addons : [],
-          paymentMethods: Array.isArray(data?.payment_methods) ? data.payment_methods : [],
+          paymentMethods: Array.isArray(data?.payment_methods)
+            ? data.payment_methods
+            : [],
           loaded: true,
           loading: false,
           error: null,

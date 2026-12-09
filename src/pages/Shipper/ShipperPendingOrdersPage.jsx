@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Package,
@@ -6,77 +6,111 @@ import {
   CheckCircle2,
   ClipboardList,
   ArrowRight,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import { useShipperOrderStore } from "../../store/useShipperOrderStore";
+import { useAuthStore } from "../../store/useAuthStore";
 import ShipperProfileBar from "../../components/shipper/ShipperProfileBar";
 import ShipperOrderCard from "../../components/shipper/ShipperOrderCard";
 import OrderStatusBadge from "../../components/shipper/OrderStatusBadge";
-import { MOCK_PAYMENT_METHODS } from "../../data/mockData";
+import Pagination from "../../components/common/Pagination";
+import { useDebounce } from "../../hooks/useDebounce";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePage,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 
 export default function ShipperPendingOrdersPage() {
   const navigate = useNavigate();
 
-  // Subscribe state from store
-  useShipperOrderStore((state) => state.rawOrders);
-  useShipperOrderStore((state) => state.orderStatuses);
-  useShipperOrderStore((state) => state.currentShipperId);
-
-  const getCurrentShipper = useShipperOrderStore(
-    (state) => state.getCurrentShipper
-  );
-  const getPendingOrders = useShipperOrderStore(
-    (state) => state.getPendingOrders
-  );
-  const getShipperOrders = useShipperOrderStore(
-    (state) => state.getShipperOrders
-  );
+  const user = useAuthStore((state) => state.user);
+  const pendingOrders = useShipperOrderStore((state) => state.pendingOrders);
+  const pendingMeta = useShipperOrderStore((state) => state.pendingMeta);
+  const summary = useShipperOrderStore((state) => state.summary);
+  const paymentMethods = useShipperOrderStore((state) => state.paymentMethods);
+  const loading = useShipperOrderStore((state) => state.loading);
+  const error = useShipperOrderStore((state) => state.error);
   const acceptOrder = useShipperOrderStore((state) => state.acceptOrder);
-  const resetDemoOrders = useShipperOrderStore(
-    (state) => state.resetDemoOrders
+  const fetchPendingOrders = useShipperOrderStore(
+    (state) => state.fetchPendingOrders,
   );
 
   const [searchQuery, setSearchQuery] = useState("");
+  const debouncedSearch = useDebounce(searchQuery, 300);
   const [selectedPaymentId, setSelectedPaymentId] = useState(0);
+  const { page, perPage, setPage } = useResponsivePage(
+    PAGE_SIZE_PRESETS.SHIPPER_GRID,
+  );
+  const [refreshTick, setRefreshTick] = useState(0);
   const [recentlyAccepted, setRecentlyAccepted] = useState(null);
+  const [actionError, setActionError] = useState(null);
+  const listTopRef = useRef(null);
 
-  const activeShipper = getCurrentShipper();
-  const pendingOrders = getPendingOrders();
-  const myOrders = getShipperOrders();
+  const normalizedSearch = debouncedSearch.trim();
 
-  // Filter PENDING orders by search query and PAYMENT_METHOD.payment_id
-  const filteredPendingOrders = pendingOrders.filter((order) => {
-    const query = searchQuery.trim().toLowerCase();
-    const matchesQuery =
-      !query ||
-      String(order.order_id).includes(query) ||
-      order.receiver_name.toLowerCase().includes(query) ||
-      order.phone_number.toLowerCase().includes(query) ||
-      order.full_address.toLowerCase().includes(query);
+  useEffect(() => {
+    fetchPendingOrders({
+      page,
+      per_page: perPage,
+      payment_id: selectedPaymentId > 0 ? selectedPaymentId : undefined,
+      search: normalizedSearch || undefined,
+    }).catch(() => {});
+  }, [fetchPendingOrders, page, perPage, selectedPaymentId, normalizedSearch, refreshTick]);
 
-    const matchesPayment =
-      selectedPaymentId === 0 || order.payment_id === selectedPaymentId;
+  const activeShipper = user || { account_id: 0, username: "shipper" };
+  const totalPendingPool = summary.pending_pool ?? pendingMeta.total ?? 0;
+  const totalMyOrders = summary.total_my_orders ?? 0;
 
-    return matchesQuery && matchesPayment;
-  });
+  const handleSelectPayment = (paymentId) => {
+    setSelectedPaymentId(paymentId);
+    setPage(1);
+  };
 
-  // Accept order: Set ORDER.delivery_id = activeShipper.account_id and transition PENDING -> ACCEPTED
-  const handleAcceptOrder = (order) => {
-    acceptOrder(order.order_id);
-    setRecentlyAccepted({
-      order_id: order.order_id,
-      receiver_name: order.receiver_name,
-      total: order.total,
-      delivery_id: activeShipper.account_id,
-      username: activeShipper.username,
-    });
+  const handleSearchChange = (nextQuery) => {
+    setSearchQuery(nextQuery);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    scrollToSectionTop(listTopRef.current);
+  };
+
+  // Accept order atomically via POST /api/delivery/orders/:id/accept
+  const handleAcceptOrder = async (order) => {
+    setActionError(null);
+    const result = await acceptOrder(order.order_id);
+    if (result.ok) {
+      setRecentlyAccepted({
+        order_id: order.order_id,
+        receiver_name: order.receiver_name,
+        total: Number(order.total) || 0,
+        delivery_id: activeShipper.account_id,
+        username: activeShipper.username,
+      });
+      if (pendingOrders.length <= 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        setRefreshTick((t) => t + 1);
+      }
+    } else {
+      setActionError(result.message);
+    }
   };
 
   return (
     <div className="min-h-screen bg-[var(--bg-main)] text-[var(--text-primary)] font-sans pb-12">
       {/* Shipper Profile Bar */}
-      <ShipperProfileBar onReset={() => setRecentlyAccepted(null)} />
+      <ShipperProfileBar
+        onReset={() => {
+          setRecentlyAccepted(null);
+          setActionError(null);
+        }}
+      />
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-4 space-y-4">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-10 pt-4 space-y-4">
         {/* Compact Page Header */}
         <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-4 shadow-[var(--shadow-sm)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -85,7 +119,7 @@ export default function ShipperPendingOrdersPage() {
                 Pending Orders Queue
               </h1>
               <span className="px-3 py-0.5 rounded-full bg-[var(--btn-primary-default)] text-[var(--text-inverse)] text-xs font-black">
-                {pendingOrders.length} PENDING
+                {totalPendingPool} PENDING
               </span>
             </div>
           </div>
@@ -96,9 +130,29 @@ export default function ShipperPendingOrdersPage() {
             className="px-4 py-2 rounded-full bg-[var(--btn-secondary-default)] hover:bg-[var(--btn-secondary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <ClipboardList size={15} />
-            My Accepted Orders ({myOrders.length})
+            My Accepted Orders ({totalMyOrders})
           </button>
         </div>
+
+        {/* Error Banner */}
+        {(actionError || error) && (
+          <div className="bg-[var(--bg-badge-discount)] border-2 border-[var(--status-error)] p-3.5 flex items-center justify-between gap-3 text-xs font-bold text-[var(--status-error)]">
+            <div className="flex items-center gap-2">
+              <AlertCircle size={18} className="shrink-0" />
+              <span>{actionError || error}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActionError(null);
+                setRefreshTick((t) => t + 1);
+              }}
+              className="px-3 py-1 rounded-full bg-[var(--bg-surface)] border border-[var(--status-error)] text-[11px] uppercase cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Feedback Banner after accepting an order */}
         {recentlyAccepted && (
@@ -148,29 +202,34 @@ export default function ShipperPendingOrdersPage() {
         )}
 
         {/* Filter Pills (strictly from PAYMENT_METHOD table) & Search */}
-        <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-3.5 shadow-[var(--shadow-sm)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div
+          ref={listTopRef}
+          className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-3.5 shadow-[var(--shadow-sm)] flex flex-col md:flex-row md:items-center justify-between gap-3 scroll-mt-24"
+        >
           <div className="flex items-center gap-1.5 overflow-x-auto">
             <button
               type="button"
-              onClick={() => setSelectedPaymentId(0)}
-              className={`px-4 py-1.5 rounded-full font-black text-xs uppercase tracking-wider border transition-all whitespace-nowrap cursor-pointer ${selectedPaymentId === 0
+              onClick={() => handleSelectPayment(0)}
+              className={`px-4 py-1.5 rounded-full font-black text-xs uppercase tracking-wider border transition-all whitespace-nowrap cursor-pointer ${
+                selectedPaymentId === 0
                   ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
                   : "bg-[var(--bg-main)] text-[var(--text-primary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)]"
-                }`}
+              }`}
             >
               All Payments
             </button>
-            {MOCK_PAYMENT_METHODS.map((pm) => {
+            {paymentMethods.map((pm) => {
               const isActive = selectedPaymentId === pm.payment_id;
               return (
                 <button
                   key={pm.payment_id}
                   type="button"
-                  onClick={() => setSelectedPaymentId(pm.payment_id)}
-                  className={`px-4 py-1.5 rounded-full font-black text-xs uppercase tracking-wider border transition-all whitespace-nowrap cursor-pointer ${isActive
+                  onClick={() => handleSelectPayment(pm.payment_id)}
+                  className={`px-4 py-1.5 rounded-full font-black text-xs uppercase tracking-wider border transition-all whitespace-nowrap cursor-pointer ${
+                    isActive
                       ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
                       : "bg-[var(--bg-main)] text-[var(--text-primary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)]"
-                    }`}
+                  }`}
                 >
                   {pm.payment_name}
                 </button>
@@ -186,7 +245,7 @@ export default function ShipperPendingOrdersPage() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => handleSearchChange(e.target.value)}
               placeholder="Search order_id, receiver_name, full_address..."
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-[var(--bg-main)] border border-[var(--border-divider)] text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] placeholder:font-normal focus:outline-none focus:border-[var(--btn-primary-default)]"
             />
@@ -194,7 +253,17 @@ export default function ShipperPendingOrdersPage() {
         </div>
 
         {/* PENDING Orders List */}
-        {filteredPendingOrders.length === 0 ? (
+        {loading && pendingOrders.length === 0 ? (
+          <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-10 text-center space-y-2">
+            <RefreshCw
+              size={24}
+              className="animate-spin mx-auto text-[var(--btn-primary-default)]"
+            />
+            <p className="text-xs font-bold uppercase text-[var(--text-secondary)]">
+              Loading live pending orders...
+            </p>
+          </div>
+        ) : pendingOrders.length === 0 ? (
           <div className="bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-divider)] p-10 text-center space-y-3">
             <div className="w-12 h-12 rounded-full bg-[var(--bg-subtle)] text-[var(--btn-primary-default)] flex items-center justify-center mx-auto">
               <Package size={24} />
@@ -215,25 +284,40 @@ export default function ShipperPendingOrdersPage() {
                 onClick={() => {
                   setSearchQuery("");
                   setSelectedPaymentId(0);
-                  resetDemoOrders();
+                  setPage(1);
+                  setRefreshTick((t) => t + 1);
                 }}
                 className="px-5 py-2 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] border border-[var(--border-divider)] font-black text-xs uppercase cursor-pointer"
               >
-                Reset Demo Orders
+                Refresh Queue
               </button>
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {filteredPendingOrders.map((order) => (
-              <ShipperOrderCard
-                key={order.order_id}
-                order={order}
-                mode="pending"
-                onAcceptOrder={handleAcceptOrder}
-                defaultExpandedItems={false}
-              />
-            ))}
+          <div className="space-y-4">
+            <div
+              className={`grid grid-cols-1 lg:grid-cols-2 gap-4 transition-opacity ${
+                loading ? "opacity-60" : ""
+              }`}
+            >
+              {pendingOrders.map((order) => (
+                <ShipperOrderCard
+                  key={order.order_id}
+                  order={order}
+                  mode="pending"
+                  onAcceptOrder={handleAcceptOrder}
+                  defaultExpandedItems={false}
+                />
+              ))}
+            </div>
+
+            <Pagination
+              currentPage={pendingMeta.current_page || page}
+              totalPages={pendingMeta.last_page || 1}
+              totalItems={pendingMeta.total ?? pendingOrders.length}
+              perPage={pendingMeta.per_page || perPage}
+              onPageChange={handlePageChange}
+            />
           </div>
         )}
       </div>

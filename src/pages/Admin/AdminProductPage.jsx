@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Search,
   Plus,
@@ -10,15 +10,22 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useAdminCatalogStore } from "../../store/useAdminCatalogStore";
-import AdminKpiCard from "../../components/AdminKpiCard";
-import ProductTableRow from "../../components/ProductTableRow";
-import ProductMobileCard from "../../components/ProductMobileCard";
-import ProductFormModal from "../../components/ProductFormModal";
-import CategoryFormModal from "../../components/CategoryFormModal";
+import AdminKpiCard from "../../components/admin/AdminKpiCard";
+import ProductTableRow from "../../components/admin/ProductTableRow";
+import ProductMobileCard from "../../components/admin/ProductMobileCard";
+import ProductFormModal from "../../components/admin/ProductFormModal";
+import CategoryFormModal from "../../components/admin/CategoryFormModal";
+import Pagination from "../../components/common/Pagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePageSize,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 import {
   PRODUCT_STATUS,
   PRODUCT_STATUS_OPTIONS,
-} from "../../components/productConstants";
+} from "../../components/admin/productConstants";
 
 // Mã tab lọc: category 0 = tất cả (trùng với "All Menu" trong MOCK_CATEGORIES)
 const ALL_CATEGORIES_ID = 0;
@@ -58,20 +65,27 @@ export default function AdminProductPage() {
   // Dữ liệu món, category, add-on lấy từ store dùng chung với trang Add-on
   const products = useAdminCatalogStore((s) => s.products);
   const allCategories = useAdminCatalogStore((s) => s.productCategories);
+  const sizes = useAdminCatalogStore((s) => s.sizes);
   const addons = useAdminCatalogStore((s) => s.addons);
   const addonCategories = useAdminCatalogStore((s) => s.addonCategories);
   const productAddons = useAdminCatalogStore((s) => s.productAddons);
   const comboDetails = useAdminCatalogStore((s) => s.comboDetails);
+  const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addProduct = useAdminCatalogStore((s) => s.addProduct);
   const updateProduct = useAdminCatalogStore((s) => s.updateProduct);
   const setProductStatus = useAdminCatalogStore((s) => s.setProductStatus);
   const addProductCategory = useAdminCatalogStore((s) => s.addProductCategory);
+
+  useEffect(() => {
+    fetchAdminCatalog().catch(() => {});
+  }, [fetchAdminCatalog]);
 
   // State lọc theo category, trạng thái bán và ô tìm kiếm
   const [selectedCategoryId, setSelectedCategoryId] =
     useState(ALL_CATEGORIES_ID);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const listTopRef = useRef(null);
 
   // State quản lý Modal thêm/sửa món, Modal thêm category và Toast thông báo
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
@@ -146,6 +160,36 @@ export default function AdminProductPage() {
     });
   }, [products, selectedCategoryId, statusFilter, searchQuery]);
 
+  const tablePerPage = useResponsivePageSize(PAGE_SIZE_PRESETS.ADMIN_TABLE);
+  const {
+    currentPage,
+    perPage,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedProducts,
+    setPage,
+  } = useClientPagination(filteredProducts, tablePerPage);
+
+  const handleSelectCategory = (categoryId) => {
+    setSelectedCategoryId(categoryId);
+    setPage(1);
+  };
+
+  const handleSelectStatus = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  const handleSearchChange = (nextQuery) => {
+    setSearchQuery(nextQuery);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    scrollToSectionTop(listTopRef.current);
+  };
+
   // Mở Modal ở chế độ Thêm mới hoặc Chỉnh sửa món
   const openCreateModal = () => {
     setEditingProduct(null);
@@ -163,40 +207,77 @@ export default function AdminProductPage() {
   };
 
   // Lưu món sau khi submit form (kèm size và danh sách add-on)
-  const handleSaveProduct = ({ values, sizes, addonIds }) => {
-    if (editingProduct) {
-      updateProduct(editingProduct.product_id, values, sizes, addonIds);
-      triggerToast(`Updated product "${values.product_name}" successfully.`);
-    } else {
-      addProduct(values, sizes, addonIds);
+  const handleSaveProduct = async ({ values, sizes: sizeInputs, addonIds }) => {
+    try {
+      if (editingProduct) {
+        await updateProduct(
+          editingProduct.product_id,
+          values,
+          sizeInputs,
+          addonIds,
+        );
+        triggerToast(`Updated product "${values.product_name}" successfully.`);
+      } else {
+        await addProduct(values, sizeInputs, addonIds);
+        triggerToast(
+          `Created new product "${values.product_name}" with ${addonIds.length} add-on${addonIds.length === 1 ? "" : "s"}.`,
+        );
+      }
+      closeProductModal();
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
       triggerToast(
-        `Created new product "${values.product_name}" with ${addonIds.length} add-on${addonIds.length === 1 ? "" : "s"}.`,
+        firstErr || data?.message || "Failed to save product.",
+        "error",
       );
     }
-    closeProductModal();
   };
 
   // Gạt công tắc trên bảng: mở bán <-> ngừng bán (ngừng bán thì ẩn với khách)
-  const handleToggleStatus = (product) => {
+  const handleToggleStatus = async (product) => {
     const isAvailable =
       normalizeStatus(product.status) === PRODUCT_STATUS.AVAILABLE;
-    setProductStatus(
-      product.product_id,
-      isAvailable ? PRODUCT_STATUS.UNAVAILABLE : PRODUCT_STATUS.AVAILABLE,
-    );
-    triggerToast(
-      isAvailable
-        ? `"${product.product_name}" is now hidden from customers.`
-        : `"${product.product_name}" is now available to customers.`,
-    );
+    try {
+      await setProductStatus(
+        product.product_id,
+        isAvailable ? PRODUCT_STATUS.UNAVAILABLE : PRODUCT_STATUS.AVAILABLE,
+      );
+      triggerToast(
+        isAvailable
+          ? `"${product.product_name}" is now hidden from customers.`
+          : `"${product.product_name}" is now available to customers.`,
+      );
+    } catch (err) {
+      triggerToast(
+        err?.response?.data?.message || "Failed to update product status.",
+        "error",
+      );
+    }
   };
 
   // Thêm category món mới và chuyển sang tab của category đó
-  const handleSaveCategory = ({ category_name }) => {
-    const newCategoryId = addProductCategory(category_name);
-    setSelectedCategoryId(newCategoryId);
-    setIsCategoryModalOpen(false);
-    triggerToast(`Created new category "${category_name}".`);
+  const handleSaveCategory = async ({ category_name }) => {
+    try {
+      const newCategoryId = await addProductCategory(category_name);
+      if (newCategoryId) {
+        setSelectedCategoryId(newCategoryId);
+        setPage(1);
+      }
+      setIsCategoryModalOpen(false);
+      triggerToast(`Created new category "${category_name}".`);
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
+      triggerToast(
+        firstErr || data?.message || "Failed to create category.",
+        "error",
+      );
+    }
   };
 
   // Các product_size_id đang nằm trong combo (COMBO_DETAIL, gồm cả combo mới tạo) -> không cho bỏ size đó
@@ -236,7 +317,7 @@ export default function AdminProductPage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
         {/* ================= 1. TIÊU ĐỀ TRANG & NÚT THÊM MÓN / CATEGORY ================= */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
@@ -300,14 +381,17 @@ export default function AdminProductPage() {
         </div>
 
         {/* ================= 3. DANH SÁCH MÓN & BỘ LỌC ================= */}
-        <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden">
+        <div
+          ref={listTopRef}
+          className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden scroll-mt-24"
+        >
           {/* Thanh lọc: tab category, trạng thái bán, ô tìm kiếm (mỗi phần một hàng) */}
           <div className="p-4 sm:p-6 border-b-2 border-[var(--border-divider)] space-y-3">
             {/* Hàng 1: tab category (điện thoại cuộn ngang, từ sm trở lên tự xuống dòng) */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 min-w-0 sm:flex-wrap sm:overflow-visible sm:pb-0">
               <button
                 type="button"
-                onClick={() => setSelectedCategoryId(ALL_CATEGORIES_ID)}
+                onClick={() => handleSelectCategory(ALL_CATEGORIES_ID)}
                 className={getTabClass(
                   selectedCategoryId === ALL_CATEGORIES_ID,
                 )}
@@ -319,7 +403,7 @@ export default function AdminProductPage() {
                 <button
                   key={cat.category_id}
                   type="button"
-                  onClick={() => setSelectedCategoryId(cat.category_id)}
+                  onClick={() => handleSelectCategory(cat.category_id)}
                   className={getTabClass(
                     selectedCategoryId === cat.category_id,
                   )}
@@ -336,7 +420,7 @@ export default function AdminProductPage() {
                 <button
                   key={f.key}
                   type="button"
-                  onClick={() => setStatusFilter(f.key)}
+                  onClick={() => handleSelectStatus(f.key)}
                   className={getStatusChipClass(statusFilter === f.key)}
                 >
                   {f.label} (
@@ -357,7 +441,7 @@ export default function AdminProductPage() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search by product name or description..."
                 className="w-full pl-10 pr-4 py-2.5 sm:py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] text-base sm:text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]"
               />
@@ -378,8 +462,8 @@ export default function AdminProductPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {filteredProducts.length > 0 ? (
-                  filteredProducts.map((product) => (
+                {paginatedProducts.length > 0 ? (
+                  paginatedProducts.map((product) => (
                     <ProductTableRow
                       key={product.product_id}
                       product={product}
@@ -406,8 +490,8 @@ export default function AdminProductPage() {
 
           {/* Danh sách thẻ món (điện thoại, nhỏ hơn md) */}
           <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {filteredProducts.length > 0 ? (
-              filteredProducts.map((product) => (
+            {paginatedProducts.length > 0 ? (
+              paginatedProducts.map((product) => (
                 <ProductMobileCard
                   key={product.product_id}
                   product={product}
@@ -424,6 +508,15 @@ export default function AdminProductPage() {
               </p>
             )}
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            perPage={perPage}
+            onPageChange={handlePageChange}
+            variant="embedded"
+          />
         </div>
       </div>
 
@@ -432,6 +525,7 @@ export default function AdminProductPage() {
         <ProductFormModal
           product={editingProduct}
           categories={categories}
+          sizes={sizes}
           addons={addons}
           addonCategories={addonCategories}
           initialAddonIds={

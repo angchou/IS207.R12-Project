@@ -1,215 +1,310 @@
 import { create } from "zustand";
 import {
-  MOCK_ORDERS,
-  MOCK_ORDER_STATUSES,
-  MOCK_STATUSES,
-  MOCK_SHIPPERS,
-  hydrateOrderData,
-} from "../data/mockData";
+  acceptDeliveryOrderApi,
+  fetchDeliveryOrderApi,
+  fetchMyDeliveryOrdersApi,
+  fetchPendingDeliveryOrdersApi,
+  updateDeliveryOrderStatusApi,
+} from "../api/deliveryApi";
+import { useAuthStore } from "./useAuthStore";
 
-const STORAGE_KEY_ORDERS = "shipper_demo_orders_v6";
-const STORAGE_KEY_STATUSES = "shipper_demo_order_statuses_v6";
+const EMPTY_SUMMARY = {
+  pending_pool: 0,
+  total_my_orders: 0,
+  accepted: 0,
+  delivering: 0,
+  active: 0,
+  completed: 0,
+  cancelled: 0,
+};
 
-// Dedicated logged-in shipper account from Table ACCOUNT (role_id: 3)
-const LOGGED_IN_SHIPPER = MOCK_SHIPPERS[0];
+const EMPTY_META = {
+  current_page: 1,
+  per_page: 6,
+  total: 0,
+  last_page: 1,
+};
 
-function loadInitialOrders() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_ORDERS);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // Fallback to mockData
+function normalizeMeta(meta, fallbackLength, fallbackPage = 1, fallbackPerPage = 6) {
+  if (meta && typeof meta === "object") {
+    return {
+      current_page: Number(meta.current_page) || fallbackPage,
+      per_page: Number(meta.per_page) || fallbackPerPage,
+      total: Number(meta.total ?? fallbackLength),
+      last_page: Math.max(1, Number(meta.last_page) || 1),
+    };
   }
-  return MOCK_ORDERS;
+  return {
+    current_page: fallbackPage,
+    per_page: fallbackPerPage,
+    total: fallbackLength,
+    last_page: Math.max(1, Math.ceil(fallbackLength / fallbackPerPage)),
+  };
 }
 
-function loadInitialOrderStatuses() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY_STATUSES);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {
-    // Fallback to mockData
-  }
-  return MOCK_ORDER_STATUSES;
-}
+let inFlightBootstrap = null;
 
-function formatCurrentTimestamp() {
-  const now = new Date();
-  const dd = String(now.getDate()).padStart(2, "0");
-  const mm = String(now.getMonth() + 1).padStart(2, "0");
-  const yyyy = now.getFullYear();
-  const hh = String(now.getHours()).padStart(2, "0");
-  const min = String(now.getMinutes()).padStart(2, "0");
-  return `${dd}/${mm}/${yyyy} ${hh}:${min}`;
+function extractApiError(err, fallback) {
+  const data = err?.response?.data;
+  if (data?.errors) {
+    const firstKey = Object.keys(data.errors)[0];
+    if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
+      return data.errors[firstKey][0];
+    }
+  }
+  return data?.message || fallback;
 }
 
 export const useShipperOrderStore = create((set, get) => ({
-  rawOrders: loadInitialOrders(),
-  orderStatuses: loadInitialOrderStatuses(),
-  currentShipperId: LOGGED_IN_SHIPPER.account_id,
+  pendingOrders: [],
+  pendingMeta: EMPTY_META,
+  lastPendingParams: { page: 1, per_page: 6 },
+  myOrders: [],
+  myOrdersMeta: EMPTY_META,
+  lastMyOrdersParams: { page: 1, per_page: 6 },
+  paymentMethods: [],
+  summary: EMPTY_SUMMARY,
+  loaded: false,
+  loading: false,
+  submittingOrderId: null,
+  error: null,
 
-  // Get the logged-in shipper's ACCOUNT row
-  getCurrentShipper: () => LOGGED_IN_SHIPPER,
-
-  // Hydrate all orders with relational tables from database.txt
-  getHydratedOrders: () => {
-    const { rawOrders, orderStatuses } = get();
-    return rawOrders.map((order) => hydrateOrderData(order, orderStatuses));
-  },
-
-  // Get available PENDING pool
-  getPendingOrders: () => {
-    return get()
-      .getHydratedOrders()
-      .filter((order) => order.current_status === "PENDING");
-  },
-
-  // Get accepted orders belonging to this shipper (ORDER.delivery_id === currentShipperId)
-  getShipperOrders: () => {
-    const { currentShipperId } = get();
-    return get()
-      .getHydratedOrders()
-      .filter(
-        (order) =>
-          order.current_status !== "PENDING" &&
-          order.delivery_id === Number(currentShipperId)
-      );
-  },
-
-  // Accept order: Assign ORDER.delivery_id = currentShipperId and transition PENDING -> ACCEPTED
-  acceptOrder: (orderId) => {
-    const { rawOrders, orderStatuses, currentShipperId } = get();
-    const acceptedStatus = MOCK_STATUSES.find(
-      (s) => s.status_name === "ACCEPTED"
-    );
-    if (!acceptedStatus) return;
-
-    const nextId =
-      orderStatuses.reduce(
-        (max, item) => Math.max(max, item.order_status_id),
-        0
-      ) + 1;
-
-    const newStatusRecord = {
-      order_status_id: nextId,
-      order_id: Number(orderId),
-      status_id: acceptedStatus.status_id,
-      created_at: formatCurrentTimestamp(),
+  getCurrentShipper: () => {
+    const user = useAuthStore.getState().user;
+    if (user) {
+      return {
+        account_id: user.account_id,
+        role_id: user.role_id ?? 3,
+        username: user.username || "shipper",
+        email: user.email || "",
+        point: Number(user.point) || 0,
+      };
+    }
+    return {
+      account_id: 0,
+      role_id: 3,
+      username: "shipper",
+      email: "",
+      point: 0,
     };
-
-    const updatedOrders = rawOrders.map((order) =>
-      order.order_id === Number(orderId)
-        ? { ...order, delivery_id: Number(currentShipperId) }
-        : order
-    );
-
-    const updatedStatuses = [...orderStatuses, newStatusRecord];
-    localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(updatedOrders));
-    localStorage.setItem(STORAGE_KEY_STATUSES, JSON.stringify(updatedStatuses));
-
-    set({
-      rawOrders: updatedOrders,
-      orderStatuses: updatedStatuses,
-    });
   },
 
-  // Update order status on the Order Detail screen (locked if COMPLETED or CANCELLED)
-  updateOrderStatus: (orderId, targetStatusName, cancelReason = null) => {
-    const { rawOrders, orderStatuses } = get();
-
-    // Prevent status changes if the order is already COMPLETED or CANCELLED
-    const currentOrderHydrated = get()
-      .getHydratedOrders()
-      .find((o) => o.order_id === Number(orderId));
-    if (
-      !currentOrderHydrated ||
-      currentOrderHydrated.current_status === "COMPLETED" ||
-      currentOrderHydrated.current_status === "CANCELLED"
-    ) {
-      return;
+  fetchAll: async (force = false) => {
+    const state = get();
+    if (state.loaded && !force) {
+      return state;
     }
 
-    const targetStatus = MOCK_STATUSES.find(
-      (s) => s.status_name === targetStatusName
-    );
-    if (!targetStatus) return;
+    if (inFlightBootstrap && !force) {
+      return inFlightBootstrap;
+    }
 
-    const nextId =
-      orderStatuses.reduce(
-        (max, item) => Math.max(max, item.order_status_id),
-        0
-      ) + 1;
+    set({ loading: true, error: null });
 
-    const newStatusRecord = {
-      order_status_id: nextId,
-      order_id: Number(orderId),
-      status_id: targetStatus.status_id,
-      created_at: formatCurrentTimestamp(),
-    };
-
-    const updatedStatuses = [...orderStatuses, newStatusRecord];
-
-    const updatedOrders = rawOrders.map((order) => {
-      if (order.order_id === Number(orderId)) {
-        return {
-          ...order,
-          cancel_reason:
-            targetStatusName === "CANCELLED"
-              ? cancelReason ?? order.cancel_reason
-              : order.cancel_reason,
+    inFlightBootstrap = Promise.all([
+      fetchPendingDeliveryOrdersApi({ page: 1, per_page: 50 }),
+      fetchMyDeliveryOrdersApi({ page: 1, per_page: 50 }),
+    ])
+      .then(([pendingRes, myRes]) => {
+        const pendingData = Array.isArray(pendingRes?.data)
+          ? pendingRes.data
+          : [];
+        const myData = Array.isArray(myRes?.data) ? myRes.data : [];
+        const nextState = {
+          pendingOrders: pendingData,
+          pendingMeta: normalizeMeta(pendingRes?.meta, pendingData.length, 1, 50),
+          myOrders: myData,
+          myOrdersMeta: normalizeMeta(myRes?.meta, myData.length, 1, 50),
+          paymentMethods: Array.isArray(pendingRes?.payment_methods)
+            ? pendingRes.payment_methods
+            : get().paymentMethods,
+          summary: myRes?.summary || pendingRes?.summary || EMPTY_SUMMARY,
+          loaded: true,
+          loading: false,
+          error: null,
         };
-      }
-      return order;
-    });
+        set(nextState);
+        return nextState;
+      })
+      .catch((err) => {
+        const message = extractApiError(
+          err,
+          "Unable to load delivery orders from server.",
+        );
+        set({ loading: false, error: message });
+        return null;
+      })
+      .finally(() => {
+        inFlightBootstrap = null;
+      });
 
-    localStorage.setItem(STORAGE_KEY_STATUSES, JSON.stringify(updatedStatuses));
-    localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(updatedOrders));
-
-    set({
-      rawOrders: updatedOrders,
-      orderStatuses: updatedStatuses,
-    });
+    return inFlightBootstrap;
   },
 
-  // Rate a completed order (1-5 stars, only allowed once when rating === 0)
-  rateOrder: (orderId, ratingValue) => {
-    const score = Number(ratingValue);
-    if (score < 1 || score > 5) return;
-
-    const { rawOrders } = get();
-    const targetOrder = get()
-      .getHydratedOrders()
-      .find((o) => o.order_id === Number(orderId));
-
-    if (
-      !targetOrder ||
-      targetOrder.current_status !== "COMPLETED" ||
-      targetOrder.rating > 0
-    ) {
-      return;
+  fetchPendingOrders: async (params = {}) => {
+    const query = { page: 1, per_page: 6, ...params };
+    set({ loading: true, error: null, lastPendingParams: query });
+    try {
+      const res = await fetchPendingDeliveryOrdersApi(query);
+      const data = Array.isArray(res?.data) ? res.data : [];
+      set({
+        pendingOrders: data,
+        pendingMeta: normalizeMeta(
+          res?.meta,
+          data.length,
+          Number(query.page) || 1,
+          Number(query.per_page) || 6,
+        ),
+        paymentMethods: Array.isArray(res?.payment_methods)
+          ? res.payment_methods
+          : get().paymentMethods,
+        summary: res?.summary || get().summary,
+        loaded: true,
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      set({
+        loading: false,
+        error: extractApiError(err, "Unable to load pending orders."),
+      });
     }
-
-    const updatedOrders = rawOrders.map((order) =>
-      order.order_id === Number(orderId) ? { ...order, rating: score } : order
-    );
-
-    localStorage.setItem(STORAGE_KEY_ORDERS, JSON.stringify(updatedOrders));
-    set({ rawOrders: updatedOrders });
   },
 
-  // Restore initial demo mock data
-  resetDemoOrders: () => {
-    localStorage.removeItem(STORAGE_KEY_ORDERS);
-    localStorage.removeItem(STORAGE_KEY_STATUSES);
+  fetchMyOrders: async (params = {}) => {
+    const query = { page: 1, per_page: 6, ...params };
+    set({ loading: true, error: null, lastMyOrdersParams: query });
+    try {
+      const res = await fetchMyDeliveryOrdersApi(query);
+      const data = Array.isArray(res?.data) ? res.data : [];
+      set({
+        myOrders: data,
+        myOrdersMeta: normalizeMeta(
+          res?.meta,
+          data.length,
+          Number(query.page) || 1,
+          Number(query.per_page) || 6,
+        ),
+        summary: res?.summary || get().summary,
+        loaded: true,
+        loading: false,
+        error: null,
+      });
+    } catch (err) {
+      set({
+        loading: false,
+        error: extractApiError(err, "Unable to load your assigned orders."),
+      });
+    }
+  },
+
+  fetchOrderById: async (orderId) => {
+    try {
+      const res = await fetchDeliveryOrderApi(orderId);
+      const order = res?.data;
+      if (!order) return null;
+
+      set((state) => {
+        const exists = state.myOrders.some((o) => o.order_id === order.order_id);
+        return {
+          myOrders: exists
+            ? state.myOrders.map((o) => (o.order_id === order.order_id ? order : o))
+            : [order, ...state.myOrders],
+        };
+      });
+      return order;
+    } catch {
+      return null;
+    }
+  },
+
+  acceptOrder: async (orderId) => {
+    set({ submittingOrderId: Number(orderId), error: null });
+    try {
+      const res = await acceptDeliveryOrderApi(orderId);
+      const accepted = res?.data;
+
+      set((state) => ({
+        pendingOrders: state.pendingOrders.filter(
+          (o) => o.order_id !== Number(orderId),
+        ),
+        myOrders: accepted
+          ? [
+              accepted,
+              ...state.myOrders.filter((o) => o.order_id !== accepted.order_id),
+            ]
+          : state.myOrders,
+        summary: res?.summary || state.summary,
+        submittingOrderId: null,
+        error: null,
+      }));
+
+      return { ok: true, order: accepted, message: res?.message };
+    } catch (err) {
+      const message = extractApiError(
+        err,
+        "Unable to accept this order. It may have been taken by another shipper.",
+      );
+      set({ submittingOrderId: null, error: message });
+      // Refresh pool on conflict (409) so UI immediately stays in sync with DB
+      if (err?.response?.status === 409) {
+        get().fetchPendingOrders(get().lastPendingParams);
+      }
+      return { ok: false, message };
+    }
+  },
+
+  updateOrderStatus: async (orderId, targetStatusName, cancelReason = null) => {
+    set({ submittingOrderId: Number(orderId), error: null });
+    try {
+      const res = await updateDeliveryOrderStatusApi(orderId, {
+        status_name: targetStatusName,
+        cancel_reason: targetStatusName === "CANCELLED" ? cancelReason || null : null,
+      });
+      const updated = res?.data;
+
+      set((state) => ({
+        myOrders: updated
+          ? state.myOrders.map((o) =>
+              o.order_id === updated.order_id ? updated : o,
+            )
+          : state.myOrders,
+        summary: res?.summary || state.summary,
+        submittingOrderId: null,
+        error: null,
+      }));
+
+      return { ok: true, order: updated, message: res?.message };
+    } catch (err) {
+      const message = extractApiError(err, "Unable to update order status.");
+      set({ submittingOrderId: null, error: message });
+      return { ok: false, message };
+    }
+  },
+
+  refreshOrders: async () => {
+    const { lastPendingParams, lastMyOrdersParams, fetchPendingOrders, fetchMyOrders } =
+      get();
+    await Promise.all([
+      fetchPendingOrders(lastPendingParams),
+      fetchMyOrders(lastMyOrdersParams),
+    ]);
+  },
+
+  resetStore: () => {
     set({
-      rawOrders: MOCK_ORDERS,
-      orderStatuses: MOCK_ORDER_STATUSES,
+      pendingOrders: [],
+      pendingMeta: EMPTY_META,
+      lastPendingParams: { page: 1, per_page: 6 },
+      myOrders: [],
+      myOrdersMeta: EMPTY_META,
+      lastMyOrdersParams: { page: 1, per_page: 6 },
+      paymentMethods: [],
+      summary: EMPTY_SUMMARY,
+      loaded: false,
+      loading: false,
+      submittingOrderId: null,
+      error: null,
     });
   },
 }));

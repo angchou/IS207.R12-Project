@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { Eye, EyeClosed } from "lucide-react";
 import { loginApi } from "../../api/authApi";
 import { useAuthStore } from "../../store/useAuthStore";
@@ -31,14 +31,27 @@ export default function LoginPage() {
 
       setAuth(user, access_token);
 
-      if (user.role_name === "Admin") {
-        navigate("/admin/home");
-      } else if (user.role_name === "Shipper") {
-        navigate("/shipper");
+      const redirect = searchParams.get("redirect");
+      const role = (user.role_name || "").toLowerCase();
+
+      if (role === "admin" || user.role_id === 2) {
+        navigate(
+          redirect && redirect.startsWith("/admin") ? redirect : "/admin/home",
+        );
+      } else if (role === "shipper" || user.role_id === 3) {
+        navigate(
+          redirect && redirect.startsWith("/shipper") ? redirect : "/shipper",
+        );
       } else {
         await syncGuestCart();
-        const redirect = searchParams.get("redirect");
-        navigate(redirect && redirect.startsWith("/") ? redirect : "/home");
+        navigate(
+          redirect &&
+            redirect.startsWith("/") &&
+            !redirect.startsWith("/admin") &&
+            !redirect.startsWith("/shipper")
+            ? redirect
+            : "/home",
+        );
       }
     } catch (err) {
       setError(err.response?.data?.message || "Email or password incorrect.");
@@ -55,6 +68,13 @@ export default function LoginPage() {
             LOGIN
           </h1>
         </div>
+
+        {/* Thông báo đặt lại mật khẩu thành công */}
+        {searchParams.get("reset") === "1" && !error && (
+          <div className="mb-4 p-3 text-xs font-semibold rounded border border-[var(--status-success)] bg-[var(--bg-main)] text-[var(--status-success)]">
+            Your password has been updated. Please sign in with your new password.
+          </div>
+        )}
 
         {/* Thông báo lỗi khi Đăng nhập thất bại */}
         {error && (
@@ -84,12 +104,12 @@ export default function LoginPage() {
               <label className="block text-xs font-semibold text-[var(--text-secondary)] uppercase tracking-wider">
                 Password
               </label>
-              <a
-                href="reset-password"
+              <Link
+                to="/auth/reset-password"
                 className="text-xs text-[var(--text-muted)] hover:text-[var(--btn-primary-default)] transition"
               >
                 Forgot your password?
-              </a>
+              </Link>
             </div>
             <div className="relative">
               <input
@@ -126,12 +146,12 @@ export default function LoginPage() {
 
         <p className="text-center text-xs text-[var(--text-secondary)] mt-6">
           Don't have an account?{" "}
-          <a
-            href="register"
+          <Link
+            to="/auth/register"
             className="font-semibold text-[var(--btn-primary-default)] hover:underline"
           >
             Sign up now!
-          </a>
+          </Link>
         </p>
       </div>
     </div>

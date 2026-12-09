@@ -21,6 +21,14 @@ export const useAuthStore = create((set, get) => ({
     set({ user: userData, token });
   },
 
+  updateUser: (partial) => {
+    const current = get().user;
+    if (!current) return;
+    const updated = { ...current, ...partial };
+    localStorage.setItem("user", JSON.stringify(updated));
+    set({ user: updated });
+  },
+
   updateUserPoint: (point) => {
     const current = get().user;
     if (!current) return;

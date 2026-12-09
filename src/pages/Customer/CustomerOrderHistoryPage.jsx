@@ -1,10 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronRight, ClipboardList, Lock } from "lucide-react";
 import { Link } from "react-router-dom";
-import CheckoutField from "../../components/CheckoutField";
-import Dialog from "../../components/Dialog";
-import OrderHistoryCard from "../../components/OrderHistoryCard";
-import TopHeader from "../../components/TopHeader";
+import CheckoutField from "../../components/customer/CheckoutField";
+import Dialog from "../../components/common/Dialog";
+import OrderHistoryCard from "../../components/customer/OrderHistoryCard";
+import PaymentGatewayPanel from "../../components/customer/PaymentGatewayPanel";
+import TopHeader from "../../components/common/TopHeader";
+import Pagination from "../../components/common/Pagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePage,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useOrderStore } from "../../store/useOrderStore";
 
@@ -12,23 +19,33 @@ export default function CustomerOrderHistoryPage() {
   const token = useAuthStore((state) => state.token);
   const user = useAuthStore((state) => state.user);
   const orders = useOrderStore((state) => state.orders);
+  const meta = useOrderStore((state) => state.meta);
   const loading = useOrderStore((state) => state.loading);
   const error = useOrderStore((state) => state.error);
   const fetchOrders = useOrderStore((state) => state.fetchOrders);
   const cancelOrder = useOrderStore((state) => state.cancelOrder);
+  const refreshOrderPaymentStatus = useOrderStore(
+    (state) => state.refreshOrderPaymentStatus,
+  );
 
+  const { page, perPage, setPage } = useResponsivePage(
+    PAGE_SIZE_PRESETS.ORDER_LIST,
+  );
   const [cancelOrderId, setCancelOrderId] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const [activePaymentModal, setActivePaymentModal] = useState(null);
+  const [loadingPaymentModal, setLoadingPaymentModal] = useState(false);
   const [feedback, setFeedback] = useState(null);
   const feedbackRef = useRef(null);
+  const listTopRef = useRef(null);
 
   const isLoggedIn = Boolean(token && user);
 
   useEffect(() => {
     if (isLoggedIn) {
-      fetchOrders();
+      fetchOrders({ page, per_page: perPage });
     }
-  }, [isLoggedIn, fetchOrders]);
+  }, [isLoggedIn, fetchOrders, page, perPage]);
 
   useEffect(() => {
     if (feedback) feedbackRef.current?.focus();
@@ -37,6 +54,39 @@ export default function CustomerOrderHistoryPage() {
   const requestCancel = (orderId) => {
     setFeedback(null);
     setCancelOrderId(orderId);
+  };
+
+  const handleOpenPayModal = async (order) => {
+    if (loadingPaymentModal) return;
+    setFeedback(null);
+    setLoadingPaymentModal(true);
+    try {
+      const { order: freshOrder, paymentSession } =
+        await refreshOrderPaymentStatus(order.order_id);
+      if (
+        freshOrder &&
+        String(freshOrder.payment_status || "").toUpperCase() === "PAID"
+      ) {
+        setFeedback({
+          success: true,
+          message: `Order #${freshOrder.order_id} is already paid!`,
+        });
+      } else if (paymentSession) {
+        setActivePaymentModal({
+          order: freshOrder || order,
+          session: paymentSession,
+        });
+      }
+    } catch (err) {
+      setFeedback({
+        success: false,
+        message:
+          err.response?.data?.message ||
+          "Unable to load payment QR right now. Please try again.",
+      });
+    } finally {
+      setLoadingPaymentModal(false);
+    }
   };
 
   const confirmCancel = async (event) => {
@@ -51,7 +101,7 @@ export default function CustomerOrderHistoryPage() {
       await cancelOrder(cancelOrderId, reason);
       setFeedback({
         success: true,
-        message: `Order #${cancelOrderId} was cancelled.`,
+        message: `Order #${cancelOrderId} was cancelled. A confirmation email has been sent to your inbox.`,
       });
     } catch (err) {
       setFeedback({
@@ -69,7 +119,7 @@ export default function CustomerOrderHistoryPage() {
     <div className="min-h-[65vh] font-sans text-[var(--text-primary)] selection:bg-[var(--btn-primary-default)] selection:text-[var(--text-inverse)]">
       <TopHeader />
 
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
+      <div className="mx-auto max-w-[1600px] px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
         <nav
           aria-label="Breadcrumb"
           className="mb-6 flex items-center gap-2 text-xs font-bold text-[var(--text-secondary)]"
@@ -139,18 +189,31 @@ export default function CustomerOrderHistoryPage() {
             ))}
           </div>
         ) : (
-          <section aria-label="Your orders">
+          <section ref={listTopRef} aria-label="Your orders">
             {orders.length > 0 ? (
-              <ul className="space-y-4">
-                {orders.map((order) => (
-                  <li key={order.order_id}>
-                    <OrderHistoryCard
-                      order={order}
-                      onRequestCancel={requestCancel}
-                    />
-                  </li>
-                ))}
-              </ul>
+              <div className="space-y-4">
+                <ul className="space-y-4">
+                  {orders.map((order) => (
+                    <li key={order.order_id}>
+                      <OrderHistoryCard
+                        order={order}
+                        onRequestCancel={requestCancel}
+                        onPayOnline={handleOpenPayModal}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                <Pagination
+                  currentPage={meta.current_page}
+                  totalPages={meta.last_page}
+                  totalItems={meta.total}
+                  perPage={meta.per_page}
+                  onPageChange={(nextPage) => {
+                    setPage(nextPage);
+                    scrollToSectionTop(listTopRef.current);
+                  }}
+                />
+              </div>
             ) : (
               <div className="border-2 border-dashed border-[var(--border-divider)] bg-[var(--bg-surface)] p-8 text-center">
                 <ClipboardList
@@ -173,6 +236,34 @@ export default function CustomerOrderHistoryPage() {
           </section>
         )}
       </div>
+
+      {activePaymentModal && (
+        <div className="fixed inset-0 z-50 bg-[var(--bg-overlay)] backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-[var(--bg-surface)] w-full max-w-2xl border-4 border-[var(--bg-dark)] shadow-[var(--shadow-lg)] overflow-hidden my-auto">
+            <PaymentGatewayPanel
+              order={activePaymentModal.order}
+              paymentSession={activePaymentModal.session}
+              compact
+              onPaymentConfirmed={(confirmedOrder) => {
+                setActivePaymentModal(null);
+                setFeedback({
+                  success: true,
+                  message: `Payment confirmed for Order #${confirmedOrder.order_id}! A receipt email has been sent to your inbox.`,
+                });
+              }}
+            />
+            <div className="px-5 py-3 border-t border-[var(--border-light)] bg-[var(--bg-subtle)] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActivePaymentModal(null)}
+                className="px-4 py-1.5 rounded-full border border-[var(--border-divider)] bg-[var(--bg-surface)] text-xs font-bold uppercase text-[var(--text-secondary)] hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {cancelOrderId !== null && (
         <Dialog

@@ -17,3 +17,15 @@ export const logoutApi = async () => {
   const response = await api.post("/logout");
   return response.data;
 };
+
+// API Gửi link đặt lại mật khẩu về Email
+export const forgotPasswordApi = async (email) => {
+  const response = await api.post("/forgot-password", { email });
+  return response.data;
+};
+
+// API Đặt lại mật khẩu từ link trong Email
+export const resetPasswordApi = async (payload) => {
+  const response = await api.post("/reset-password", payload);
+  return response.data;
+};

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Search,
   Plus,
@@ -10,12 +10,19 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useAdminCatalogStore } from "../../store/useAdminCatalogStore";
-import AdminKpiCard from "../../components/AdminKpiCard";
-import AddOnTableRow from "../../components/AddOnTableRow";
-import AddOnMobileCard from "../../components/AddOnMobileCard";
-import AddOnFormModal from "../../components/AddOnFormModal";
-import CategoryFormModal from "../../components/CategoryFormModal";
-import ConfirmDeleteModal from "../../components/ConfirmDeleteModal";
+import AdminKpiCard from "../../components/admin/AdminKpiCard";
+import AddOnTableRow from "../../components/admin/AddOnTableRow";
+import AddOnMobileCard from "../../components/admin/AddOnMobileCard";
+import AddOnFormModal from "../../components/admin/AddOnFormModal";
+import CategoryFormModal from "../../components/admin/CategoryFormModal";
+import ConfirmDeleteModal from "../../components/common/ConfirmDeleteModal";
+import Pagination from "../../components/common/Pagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePageSize,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 
 // Mã tab lọc đặc biệt: 0 = tất cả, -1 = add-on chưa có category (ADD_ON.category_id cho phép null)
 const ALL_CATEGORIES_ID = 0;
@@ -35,15 +42,21 @@ export default function AdminAddOnPage() {
   const categories = useAdminCatalogStore((s) => s.addonCategories);
   const productAddons = useAdminCatalogStore((s) => s.productAddons);
   const products = useAdminCatalogStore((s) => s.products);
+  const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addAddon = useAdminCatalogStore((s) => s.addAddon);
   const updateAddon = useAdminCatalogStore((s) => s.updateAddon);
   const deleteAddon = useAdminCatalogStore((s) => s.deleteAddon);
   const addAddonCategory = useAdminCatalogStore((s) => s.addAddonCategory);
 
+  useEffect(() => {
+    fetchAdminCatalog().catch(() => {});
+  }, [fetchAdminCatalog]);
+
   // State lọc theo category và ô tìm kiếm
   const [selectedCategoryId, setSelectedCategoryId] =
     useState(ALL_CATEGORIES_ID);
   const [searchQuery, setSearchQuery] = useState("");
+  const listTopRef = useRef(null);
 
   // State quản lý Modal thêm/sửa add-on, Modal thêm category và Toast thông báo
   const [isAddonModalOpen, setIsAddonModalOpen] = useState(false);
@@ -128,6 +141,31 @@ export default function AdminAddOnPage() {
     });
   }, [addons, activeCategoryId, searchQuery]);
 
+  const tablePerPage = useResponsivePageSize(PAGE_SIZE_PRESETS.ADMIN_TABLE);
+  const {
+    currentPage,
+    perPage,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedAddons,
+    setPage,
+  } = useClientPagination(filteredAddons, tablePerPage);
+
+  const handleSelectCategory = (categoryId) => {
+    setSelectedCategoryId(categoryId);
+    setPage(1);
+  };
+
+  const handleSearchChange = (nextQuery) => {
+    setSearchQuery(nextQuery);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    scrollToSectionTop(listTopRef.current);
+  };
+
   // Mở Modal ở chế độ Thêm mới hoặc Chỉnh sửa add-on
   const openCreateModal = () => {
     setEditingAddon(null);
@@ -145,26 +183,48 @@ export default function AdminAddOnPage() {
   };
 
   // Xử lý lưu add-on sau khi submit form trong Modal
-  const handleSaveAddon = (formValues) => {
-    if (editingAddon) {
-      // Cập nhật thông tin add-on hiện có
-      updateAddon(editingAddon.addon_id, formValues);
-      triggerToast(`Updated add-on "${formValues.addon_name}" successfully.`);
-    } else {
-      // Thêm add-on mới lên đầu danh sách
-      addAddon(formValues);
-      triggerToast(`Created new add-on "${formValues.addon_name}".`);
+  const handleSaveAddon = async (formValues) => {
+    try {
+      if (editingAddon) {
+        await updateAddon(editingAddon.addon_id, formValues);
+        triggerToast(`Updated add-on "${formValues.addon_name}" successfully.`);
+      } else {
+        await addAddon(formValues);
+        triggerToast(`Created new add-on "${formValues.addon_name}".`);
+      }
+      closeAddonModal();
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
+      triggerToast(
+        firstErr || data?.message || "Failed to save add-on.",
+        "error",
+      );
     }
-
-    closeAddonModal();
   };
 
   // Xử lý thêm category add-on mới và chuyển sang tab của category đó
-  const handleSaveCategory = ({ category_name }) => {
-    const newCategoryId = addAddonCategory(category_name);
-    setSelectedCategoryId(newCategoryId);
-    setIsCategoryModalOpen(false);
-    triggerToast(`Created new category "${category_name}".`);
+  const handleSaveCategory = async ({ category_name }) => {
+    try {
+      const newCategoryId = await addAddonCategory(category_name);
+      if (newCategoryId) {
+        setSelectedCategoryId(newCategoryId);
+        setPage(1);
+      }
+      setIsCategoryModalOpen(false);
+      triggerToast(`Created new category "${category_name}".`);
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
+      triggerToast(
+        firstErr || data?.message || "Failed to create add-on category.",
+        "error",
+      );
+    }
   };
 
   // Yêu cầu xóa add-on: nếu đang có món dùng (PRODUCT_ADDON) thì chỉ cảnh báo, không cho xóa
@@ -176,11 +236,18 @@ export default function AdminAddOnPage() {
   };
 
   // Xác nhận xóa add-on khỏi danh sách
-  const handleConfirmDelete = () => {
+  const handleConfirmDelete = async () => {
     if (!deletingAddon || deletingAddon.isUsed) return;
-    deleteAddon(deletingAddon.addon.addon_id);
-    triggerToast(`Removed add-on "${deletingAddon.addon.addon_name}".`);
-    setDeletingAddon(null);
+    try {
+      await deleteAddon(deletingAddon.addon.addon_id);
+      triggerToast(`Removed add-on "${deletingAddon.addon.addon_name}".`);
+      setDeletingAddon(null);
+    } catch (err) {
+      triggerToast(
+        err?.response?.data?.message || "Unable to delete add-on.",
+        "error",
+      );
+    }
   };
 
   // Thông báo khi danh sách rỗng
@@ -209,7 +276,7 @@ export default function AdminAddOnPage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
         {/* ================= 1. TIÊU ĐỀ TRANG & NÚT THÊM ADD-ON / CATEGORY ================= */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
@@ -273,14 +340,17 @@ export default function AdminAddOnPage() {
         </div>
 
         {/* ================= 3. DANH SÁCH ADD-ON & BỘ LỌC THEO CATEGORY ================= */}
-        <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden">
+        <div
+          ref={listTopRef}
+          className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden scroll-mt-24"
+        >
           {/* Thanh lọc theo category & tìm kiếm */}
           <div className="p-4 sm:p-6 border-b-2 border-[var(--border-divider)] flex flex-col gap-4">
             {/* Hàng 1: tab category (điện thoại cuộn ngang, từ sm trở lên tự xuống dòng) */}
             <div className="flex items-center gap-2 overflow-x-auto pb-1 min-w-0 sm:flex-wrap sm:overflow-visible sm:pb-0">
               <button
                 type="button"
-                onClick={() => setSelectedCategoryId(ALL_CATEGORIES_ID)}
+                onClick={() => handleSelectCategory(ALL_CATEGORIES_ID)}
                 className={getTabClass(activeCategoryId === ALL_CATEGORIES_ID)}
               >
                 All Add-ons ({addonStats.total})
@@ -290,7 +360,7 @@ export default function AdminAddOnPage() {
                 <button
                   key={cat.category_id}
                   type="button"
-                  onClick={() => setSelectedCategoryId(cat.category_id)}
+                  onClick={() => handleSelectCategory(cat.category_id)}
                   className={getTabClass(activeCategoryId === cat.category_id)}
                 >
                   {cat.category_name} (
@@ -301,7 +371,7 @@ export default function AdminAddOnPage() {
               {addonStats.uncategorized > 0 && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCategoryId(UNCATEGORIZED_ID)}
+                  onClick={() => handleSelectCategory(UNCATEGORIZED_ID)}
                   className={getTabClass(activeCategoryId === UNCATEGORIZED_ID)}
                 >
                   Uncategorized ({addonStats.uncategorized})
@@ -318,7 +388,7 @@ export default function AdminAddOnPage() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search by add-on name or description..."
                 className="w-full pl-10 pr-4 py-2.5 sm:py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] text-base sm:text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]"
               />
@@ -341,8 +411,8 @@ export default function AdminAddOnPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {filteredAddons.length > 0 ? (
-                  filteredAddons.map((addon) => (
+                {paginatedAddons.length > 0 ? (
+                  paginatedAddons.map((addon) => (
                     <AddOnTableRow
                       key={addon.addon_id}
                       addon={addon}
@@ -371,8 +441,8 @@ export default function AdminAddOnPage() {
 
           {/* Danh sách thẻ add-on (điện thoại, nhỏ hơn md) */}
           <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {filteredAddons.length > 0 ? (
-              filteredAddons.map((addon) => (
+            {paginatedAddons.length > 0 ? (
+              paginatedAddons.map((addon) => (
                 <AddOnMobileCard
                   key={addon.addon_id}
                   addon={addon}
@@ -391,6 +461,15 @@ export default function AdminAddOnPage() {
               </p>
             )}
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            perPage={perPage}
+            onPageChange={handlePageChange}
+            variant="embedded"
+          />
         </div>
       </div>
 

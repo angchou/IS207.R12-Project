@@ -1,33 +1,31 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Tag } from "lucide-react";
 
-import TopHeader from "../../components/TopHeader";
-import ProductCard from "../../components/ProductCard";
-import ComboCard from "../../components/ComboCard";
-import CustomizerModal from "../../components/CustomizerModal";
-import HeroSection from "../../components/HeroSection";
-import CartDrawer from "../../components/CartDrawer";
+import TopHeader from "../../components/common/TopHeader";
+import ProductCard from "../../components/customer/ProductCard";
+import ComboCard from "../../components/customer/ComboCard";
+import ComboDetailModal from "../../components/customer/ComboDetailModal";
+import CustomizerModal from "../../components/customer/CustomizerModal";
+import HeroSection from "../../components/common/HeroSection";
+import CartDrawer from "../../components/customer/CartDrawer";
+import Pagination from "../../components/common/Pagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePageSize,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 import { useCartStore } from "../../store/useCartStore";
 import { useCatalogStore } from "../../store/useCatalogStore";
-import { BannerLivePreview } from "../../components/BannerPreviewModal";
-
-function getActiveBanner() {
-  try {
-    const saved = localStorage.getItem("active_customer_hero_banner");
-    return saved ? JSON.parse(saved) : null;
-  } catch {
-    return null;
-  }
-}
+import { BannerLivePreview } from "../../components/admin/BannerPreviewModal";
 
 export default function CustomerHomePage() {
-  const [activeBanner, setActiveBanner] = useState(getActiveBanner);
+  const activeBanner = useCatalogStore((s) => s.activeBanner);
+  const fetchActiveBanner = useCatalogStore((s) => s.fetchActiveBanner);
 
   useEffect(() => {
-    const syncBanner = () => setActiveBanner(getActiveBanner());
-    window.addEventListener("storage", syncBanner);
-    return () => window.removeEventListener("storage", syncBanner);
-  }, []);
+    fetchActiveBanner().catch(() => {});
+  }, [fetchActiveBanner]);
 
   const [selectedCategory, setSelectedCategory] = useState(0);
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -35,6 +33,7 @@ export default function CustomerHomePage() {
   const addCombo = useCartStore((state) => state.addCombo);
 
   const [selectedProductModal, setSelectedProductModal] = useState(null);
+  const [selectedComboModal, setSelectedComboModal] = useState(null);
   const [modalSelectedSize, setModalSelectedSize] = useState(null);
   const [modalSelectedAddons, setModalSelectedAddons] = useState([]);
 
@@ -45,9 +44,25 @@ export default function CustomerHomePage() {
   const error = useCatalogStore((s) => s.error);
   const fetchCatalog = useCatalogStore((s) => s.fetchCatalog);
 
-  const filteredProducts = products.filter((prod) => {
-    return selectedCategory === 0 || prod.category_id === selectedCategory;
-  });
+  const filteredProducts = useMemo(
+    () =>
+      products.filter(
+        (prod) => selectedCategory === 0 || prod.category_id === selectedCategory,
+      ),
+    [products, selectedCategory],
+  );
+
+  const combosPerPage = useResponsivePageSize(PAGE_SIZE_PRESETS.HOME_COMBOS);
+  const productsPerPage = useResponsivePageSize(
+    PAGE_SIZE_PRESETS.HOME_PRODUCTS,
+  );
+  const combosPager = useClientPagination(combos, combosPerPage);
+  const productsPager = useClientPagination(filteredProducts, productsPerPage);
+
+  const handleSelectCategory = (catId) => {
+    setSelectedCategory(catId);
+    productsPager.setPage(1);
+  };
 
   const openCustomizer = (product) => {
     setSelectedProductModal(product);
@@ -74,7 +89,7 @@ export default function CustomerHomePage() {
       )}
 
       {error && (
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 w-full">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 pt-6 w-full">
           <div className="border-2 border-[var(--status-error)] bg-[var(--bg-badge-discount)] p-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm font-bold text-[var(--status-error)]">{error}</p>
             <button
@@ -93,7 +108,7 @@ export default function CustomerHomePage() {
         id="hot-combos"
         className="py-12 bg-[var(--bg-subtle)] border-b border-[var(--border-divider)] w-full"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
           <div className="flex flex-col md:flex-row md:items-end justify-between mb-8 gap-4">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-[var(--text-badge-discount)] uppercase tracking-wider mb-1">
@@ -115,16 +130,29 @@ export default function CustomerHomePage() {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-              {combos.map((combo) => (
-                <ComboCard
-                  key={combo.combo_id}
-                  combo={combo}
-                  isOrderable={Boolean(combo.is_orderable)}
-                  onAddCombo={handleAddComboToCart}
-                />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                {combosPager.paginatedItems.map((combo) => (
+                  <ComboCard
+                    key={combo.combo_id}
+                    combo={combo}
+                    isOrderable={Boolean(combo.is_orderable)}
+                    onAddCombo={handleAddComboToCart}
+                    onViewDetails={setSelectedComboModal}
+                  />
+                ))}
+              </div>
+              <Pagination
+                currentPage={combosPager.currentPage}
+                totalPages={combosPager.totalPages}
+                totalItems={combosPager.totalItems}
+                perPage={combosPager.perPage}
+                onPageChange={(nextPage) => {
+                  combosPager.setPage(nextPage);
+                  scrollToSectionTop(document.getElementById("hot-combos"), 72);
+                }}
+              />
+            </>
           )}
         </div>
       </section>
@@ -132,7 +160,7 @@ export default function CustomerHomePage() {
       {/* Section Food Menu */}
       <section
         id="menu-section"
-        className="py-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full"
+        className="py-14 max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 w-full"
       >
         <div className="text-center max-w-2xl mx-auto mb-10">
           <h2 className="text-3xl sm:text-4xl font-black text-[var(--text-primary)] uppercase tracking-tight">
@@ -147,7 +175,7 @@ export default function CustomerHomePage() {
             return (
               <button
                 key={cat.category_id}
-                onClick={() => setSelectedCategory(cat.category_id)}
+                onClick={() => handleSelectCategory(cat.category_id)}
                 className={`px-5 py-2.5 font-bold text-xs uppercase border-2 rounded-full transition-all cursor-pointer ${
                   isActive
                     ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)] shadow-[var(--shadow-md)]"
@@ -170,17 +198,38 @@ export default function CustomerHomePage() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {filteredProducts.map((product) => (
-              <ProductCard
-                key={product.product_id}
-                product={product}
-                onCustomize={openCustomizer}
-              />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {productsPager.paginatedItems.map((product) => (
+                <ProductCard
+                  key={product.product_id}
+                  product={product}
+                  onCustomize={openCustomizer}
+                />
+              ))}
+            </div>
+            <Pagination
+              currentPage={productsPager.currentPage}
+              totalPages={productsPager.totalPages}
+              totalItems={productsPager.totalItems}
+              perPage={productsPager.perPage}
+              onPageChange={(nextPage) => {
+                productsPager.setPage(nextPage);
+                scrollToSectionTop(document.getElementById("menu-section"), 72);
+              }}
+            />
+          </>
         )}
       </section>
+
+      {selectedComboModal && (
+        <ComboDetailModal
+          combo={selectedComboModal}
+          isOrderable={Boolean(selectedComboModal.is_orderable)}
+          onClose={() => setSelectedComboModal(null)}
+          onAddCombo={handleAddComboToCart}
+        />
+      )}
 
       {selectedProductModal && (
         <CustomizerModal

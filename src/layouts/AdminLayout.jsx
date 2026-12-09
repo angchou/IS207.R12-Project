@@ -1,10 +1,51 @@
-import { Outlet } from "react-router-dom";
+import { useEffect } from "react";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import patternImg from "../assets/background/login-pattern.png";
 
 import AdminNavigationBar from "../components/navigation_bars/AdminNavigationBar";
-import Footer from "../components/Footer";
+import Footer from "../components/common/Footer";
+import { useAuthStore } from "../store/useAuthStore";
+import { useAdminCatalogStore } from "../store/useAdminCatalogStore";
 
 export default function AdminLayout() {
+  const { pathname } = useLocation();
+  const token = useAuthStore((state) => state.token);
+  const user = useAuthStore((state) => state.user);
+  const refreshUser = useAuthStore((state) => state.refreshUser);
+  const fetchAdminCatalog = useAdminCatalogStore(
+    (state) => state.fetchAdminCatalog,
+  );
+
+  const isAdmin =
+    Boolean(token) &&
+    (user?.role_id === 2 || user?.role_name?.toLowerCase() === "admin");
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!token) return;
+    refreshUser().then((verifiedUser) => {
+      if (
+        verifiedUser &&
+        (verifiedUser.role_id === 2 ||
+          verifiedUser.role_name?.toLowerCase() === "admin")
+      ) {
+        fetchAdminCatalog().catch(() => {});
+      }
+    });
+  }, [token, refreshUser, fetchAdminCatalog]);
+
+  if (!token || (user && !isAdmin)) {
+    return (
+      <Navigate
+        to={`/auth/login?redirect=${encodeURIComponent(pathname)}`}
+        replace
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen w-full flex flex-col relative bg-[var(--bg-main)] overflow-hidden">
       <div
@@ -19,9 +60,9 @@ export default function AdminLayout() {
         <Outlet />
       </main>
 
-      <footer className="relative z-5">
+      <div className="relative z-5">
         <Footer />
-      </footer>
+      </div>
     </div>
   );
 }

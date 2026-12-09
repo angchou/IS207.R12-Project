@@ -61,8 +61,8 @@ export default function CustomerNavigationBar() {
   };
 
   return (
-    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] border-[var(--border-light)] transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <nav className="fixed top-0 z-50 w-full bg-[var(--bg-surface)] shadow-[var(--shadow-sm)] border-b border-[var(--border-light)] transition-all duration-300">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10">
         <div className="flex justify-between items-center h-[72px]">
           <Link
             onClick={() => setIsMobileMenuOpen(false)}
@@ -73,8 +73,8 @@ export default function CustomerNavigationBar() {
               <Flame size={28} className="text-[var(--btn-primary-default)]" />
             </div>
             <span className="font-black text-2xl tracking-tight text-[var(--text-primary)]">
-              Ditme
-              <span className="text-[var(--btn-primary-default)]">UIT</span>
+              Logic
+              <span className="text-[var(--btn-primary-default)]">Food</span>
             </span>
           </Link>
 
@@ -103,14 +103,24 @@ export default function CustomerNavigationBar() {
 
               <div className="absolute top-full left-0 w-56 bg-[var(--bg-surface)] border border-[var(--border-light)] shadow-[var(--shadow-lg)] opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-all duration-200 transform translate-y-2 group-hover:translate-y-0 group-focus-within:translate-y-0 z-50 overflow-hidden">
                 {categories.map((cat) => (
-                  <Link
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    key={cat.category_id}
-                    to={cat.category_id === 0 ? "/menu" : `/menu?category=${cat.category_id}`}
-                    className="block px-5 py-3 text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] border-b border-[var(--border-light)] last:border-0 transition-colors"
-                  >
-                    {cat.category_name}
-                  </Link>
+                  <div key={cat.category_id}>
+                    <Link
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      to={cat.category_id === 0 ? "/menu" : `/menu?category=${cat.category_id}`}
+                      className="block px-5 py-3 text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] border-b border-[var(--border-light)] last:border-0 transition-colors"
+                    >
+                      {cat.category_name}
+                    </Link>
+                    {cat.category_id === 0 && (
+                      <Link
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        to="/menu?category=combos"
+                        className="block px-5 py-3 text-sm font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] border-b border-[var(--border-light)] transition-colors"
+                      >
+                        Combos & Deals
+                      </Link>
+                    )}
+                  </div>
                 ))}
               </div>
             </div>
@@ -151,14 +161,24 @@ export default function CustomerNavigationBar() {
 
             {isLoggedIn ? (
               <div className="hidden md:flex items-center gap-3">
-                <div className="flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]">
+                <Link
+                  to="/profile"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-current={currentPath === "/profile" ? "page" : undefined}
+                  title="Manage Profile & Delivery Addresses"
+                  className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)] transition-colors ${
+                    currentPath === "/profile"
+                      ? "border-[var(--btn-primary-default)] bg-[var(--bg-badge-discount)]"
+                      : "border-[var(--border-light)] bg-[var(--bg-subtle)] hover:border-[var(--btn-primary-default)]"
+                  }`}
+                >
                   <User size={15} className="text-[var(--btn-primary-default)]" />
                   <span>{user.username}</span>
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-black text-[var(--btn-secondary-default)]">
                     <Coins size={12} />
                     {user.point ?? 0} pts
                   </span>
-                </div>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
@@ -180,7 +200,7 @@ export default function CustomerNavigationBar() {
             )}
 
             <button
-              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none"
+              className="md:hidden text-[var(--text-primary)] hover:text-[var(--btn-primary-default)] focus:outline-none cursor-pointer"
               type="button"
               aria-label={isMobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={isMobileMenuOpen}
@@ -233,16 +253,28 @@ export default function CustomerNavigationBar() {
             <hr className="border-[var(--border-light)] my-2" />
             {isLoggedIn ? (
               <div className="space-y-3">
-                <div className="flex items-center justify-between rounded-full bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-bold text-[var(--text-primary)]">
-                  <span>{user.username}</span>
+                <Link
+                  to="/profile"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  aria-current={currentPath === "/profile" ? "page" : undefined}
+                  className={`flex items-center justify-between rounded-full px-4 py-2.5 text-sm font-bold text-[var(--text-primary)] border transition-colors ${
+                    currentPath === "/profile"
+                      ? "border-[var(--btn-primary-default)] bg-[var(--bg-badge-discount)]"
+                      : "border-transparent bg-[var(--bg-subtle)] hover:border-[var(--btn-primary-default)]"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <User size={16} className="text-[var(--btn-primary-default)]" />
+                    {user.username}
+                  </span>
                   <span className="text-xs font-black text-[var(--btn-secondary-default)]">
                     {user.point ?? 0} pts
                   </span>
-                </div>
+                </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)]"
+                  className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
                 >
                   <LogOut size={18} /> Logout
                 </button>

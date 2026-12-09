@@ -79,8 +79,25 @@ export const PRESET_CANCEL_REASONS = [
   "Incorrect delivery address, unable to reach destination",
 ];
 
+export const ALLOWED_STATUS_TRANSITIONS = {
+  PENDING: ["ACCEPTED", "DELIVERING", "COMPLETED"],
+  ACCEPTED: ["DELIVERING", "COMPLETED", "CANCELLED"],
+  DELIVERING: ["COMPLETED", "CANCELLED"],
+  COMPLETED: [],
+  CANCELLED: [],
+};
+
+export function getAllowedTargetStatuses(currentStatus) {
+  return ALLOWED_STATUS_TRANSITIONS[currentStatus] || [];
+}
+
+export function isStatusTransitionAllowed(currentStatus, targetStatus) {
+  return getAllowedTargetStatuses(currentStatus).includes(targetStatus);
+}
+
 export function getSuggestedNextStatus(currentStatus) {
+  if (currentStatus === "PENDING") return "ACCEPTED";
   if (currentStatus === "ACCEPTED") return "DELIVERING";
   if (currentStatus === "DELIVERING") return "COMPLETED";
-  return currentStatus || "ACCEPTED";
+  return currentStatus || "DELIVERING";
 }

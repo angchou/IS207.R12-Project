@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import {
   Search,
   Plus,
@@ -10,16 +10,23 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useAdminCatalogStore } from "../../store/useAdminCatalogStore";
-import AdminKpiCard from "../../components/AdminKpiCard";
-import ComboTableRow from "../../components/ComboTableRow";
-import ComboMobileCard from "../../components/ComboMobileCard";
-import ComboFormModal from "../../components/ComboFormModal";
+import AdminKpiCard from "../../components/admin/AdminKpiCard";
+import ComboTableRow from "../../components/admin/ComboTableRow";
+import ComboMobileCard from "../../components/admin/ComboMobileCard";
+import ComboFormModal from "../../components/admin/ComboFormModal";
+import Pagination from "../../components/common/Pagination";
+import { useClientPagination } from "../../hooks/useClientPagination";
+import {
+  PAGE_SIZE_PRESETS,
+  useResponsivePageSize,
+} from "../../hooks/useResponsivePageSize";
+import { scrollToSectionTop } from "../../utils/scroll";
 import {
   COMBO_STATUS,
   buildSizeIndex,
   groupComboItems,
   getComboBlockers,
-} from "../../components/comboConstants";
+} from "../../components/admin/comboConstants";
 
 // Bộ lọc theo trạng thái combo
 const STATUS_FILTERS = [
@@ -47,13 +54,19 @@ export default function AdminComboPage() {
   const combos = useAdminCatalogStore((s) => s.combos);
   const comboDetails = useAdminCatalogStore((s) => s.comboDetails);
   const products = useAdminCatalogStore((s) => s.products);
+  const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addCombo = useAdminCatalogStore((s) => s.addCombo);
   const updateCombo = useAdminCatalogStore((s) => s.updateCombo);
   const toggleComboStatus = useAdminCatalogStore((s) => s.toggleComboStatus);
 
+  useEffect(() => {
+    fetchAdminCatalog().catch(() => {});
+  }, [fetchAdminCatalog]);
+
   // State lọc theo trạng thái và ô tìm kiếm
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const listTopRef = useRef(null);
 
   // State quản lý Modal tạo/sửa combo và Toast thông báo
   const [isComboModalOpen, setIsComboModalOpen] = useState(false);
@@ -118,6 +131,31 @@ export default function AdminComboPage() {
     });
   }, [combos, statusFilter, searchQuery]);
 
+  const tablePerPage = useResponsivePageSize(PAGE_SIZE_PRESETS.ADMIN_TABLE);
+  const {
+    currentPage,
+    perPage,
+    totalItems,
+    totalPages,
+    paginatedItems: paginatedCombos,
+    setPage,
+  } = useClientPagination(filteredCombos, tablePerPage);
+
+  const handleSelectStatus = (nextStatus) => {
+    setStatusFilter(nextStatus);
+    setPage(1);
+  };
+
+  const handleSearchChange = (nextQuery) => {
+    setSearchQuery(nextQuery);
+    setPage(1);
+  };
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    scrollToSectionTop(listTopRef.current);
+  };
+
   // Mở Modal ở chế độ Tạo mới hoặc Chỉnh sửa combo
   const openCreateModal = () => {
     setEditingCombo(null);
@@ -135,27 +173,45 @@ export default function AdminComboPage() {
   };
 
   // Lưu combo sau khi submit form
-  const handleSaveCombo = ({ values, items }) => {
-    if (editingCombo) {
-      updateCombo(editingCombo.combo_id, values, items);
-      triggerToast(`Updated combo "${values.combo_name}" successfully.`);
-    } else {
-      addCombo(values, items);
-      triggerToast(`Created new combo "${values.combo_name}".`);
+  const handleSaveCombo = async ({ values, items }) => {
+    try {
+      if (editingCombo) {
+        await updateCombo(editingCombo.combo_id, values, items);
+        triggerToast(`Updated combo "${values.combo_name}" successfully.`);
+      } else {
+        await addCombo(values, items);
+        triggerToast(`Created new combo "${values.combo_name}".`);
+      }
+      closeComboModal();
+    } catch (err) {
+      const data = err?.response?.data;
+      const firstErr = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
+      triggerToast(
+        firstErr || data?.message || "Failed to save combo.",
+        "error",
+      );
     }
-    closeComboModal();
   };
 
   // Mở bán / ngừng bán combo ngay trên bảng
-  const handleToggleStatus = (combo) => {
-    toggleComboStatus(combo.combo_id);
-    const nowAvailable =
-      normalizeStatus(combo.status) === COMBO_STATUS.UNAVAILABLE;
-    triggerToast(
-      nowAvailable
-        ? `"${combo.combo_name}" is now available to customers.`
-        : `"${combo.combo_name}" is now hidden from customers.`,
-    );
+  const handleToggleStatus = async (combo) => {
+    try {
+      await toggleComboStatus(combo.combo_id);
+      const nowAvailable =
+        normalizeStatus(combo.status) === COMBO_STATUS.UNAVAILABLE;
+      triggerToast(
+        nowAvailable
+          ? `"${combo.combo_name}" is now available to customers.`
+          : `"${combo.combo_name}" is now hidden from customers.`,
+      );
+    } catch (err) {
+      triggerToast(
+        err?.response?.data?.message || "Failed to update combo status.",
+        "error",
+      );
+    }
   };
 
   const emptyMessage =
@@ -183,7 +239,7 @@ export default function AdminComboPage() {
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
+      <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-8 w-full space-y-6 sm:space-y-8">
         {/* ================= 1. TIÊU ĐỀ TRANG & NÚT TẠO COMBO ================= */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 sm:gap-6 border-b-2 border-[var(--border-divider)] pb-6">
           <div>
@@ -241,7 +297,10 @@ export default function AdminComboPage() {
         </div>
 
         {/* ================= 3. DANH SÁCH COMBO & BỘ LỌC ================= */}
-        <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden">
+        <div
+          ref={listTopRef}
+          className="bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-sm)] overflow-hidden scroll-mt-24"
+        >
           {/* Thanh lọc theo trạng thái & tìm kiếm */}
           <div className="p-4 sm:p-6 border-b-2 border-[var(--border-divider)] flex flex-col xl:flex-row justify-between gap-4">
             <div className="flex items-center gap-2 overflow-x-auto pb-1 min-w-0">
@@ -249,7 +308,7 @@ export default function AdminComboPage() {
                 <button
                   key={f.key}
                   type="button"
-                  onClick={() => setStatusFilter(f.key)}
+                  onClick={() => handleSelectStatus(f.key)}
                   className={getTabClass(statusFilter === f.key)}
                 >
                   {f.label} (
@@ -270,7 +329,7 @@ export default function AdminComboPage() {
               <input
                 type="text"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Search by name, description or badge..."
                 className="w-full pl-10 pr-4 py-2.5 sm:py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] text-base sm:text-xs font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]"
               />
@@ -290,8 +349,8 @@ export default function AdminComboPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {filteredCombos.length > 0 ? (
-                  filteredCombos.map((combo) => (
+                {paginatedCombos.length > 0 ? (
+                  paginatedCombos.map((combo) => (
                     <ComboTableRow
                       key={combo.combo_id}
                       combo={combo}
@@ -317,8 +376,8 @@ export default function AdminComboPage() {
 
           {/* Danh sách thẻ combo (điện thoại, nhỏ hơn md) */}
           <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {filteredCombos.length > 0 ? (
-              filteredCombos.map((combo) => (
+            {paginatedCombos.length > 0 ? (
+              paginatedCombos.map((combo) => (
                 <ComboMobileCard
                   key={combo.combo_id}
                   combo={combo}
@@ -334,6 +393,15 @@ export default function AdminComboPage() {
               </p>
             )}
           </div>
+
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            perPage={perPage}
+            onPageChange={handlePageChange}
+            variant="embedded"
+          />
         </div>
       </div>
 

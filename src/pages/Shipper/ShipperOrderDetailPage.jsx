@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   MapPin,
@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertTriangle,
+  AlertCircle,
   Bike,
   RefreshCw,
   Star,
@@ -22,12 +23,14 @@ import {
   Navigation,
 } from "lucide-react";
 import { useShipperOrderStore } from "../../store/useShipperOrderStore";
+import { useAuthStore } from "../../store/useAuthStore";
 import ShipperProfileBar from "../../components/shipper/ShipperProfileBar";
 import OrderStatusBadge from "../../components/shipper/OrderStatusBadge";
 import {
   STATUS_META,
   UPDATABLE_STATUSES,
   PRESET_CANCEL_REASONS,
+  getAllowedTargetStatuses,
   getSuggestedNextStatus,
 } from "../../components/shipper/shipperConstants";
 import OrderProgressStepper from "../../components/shipper/OrderProgressStepper";
@@ -43,24 +46,28 @@ export default function ShipperOrderDetailPage() {
   const { orderId } = useParams();
   const navigate = useNavigate();
 
-  // Subscribe state from store
-  useShipperOrderStore((state) => state.rawOrders);
-  useShipperOrderStore((state) => state.orderStatuses);
-  useShipperOrderStore((state) => state.currentShipperId);
-
-  const getCurrentShipper = useShipperOrderStore(
-    (state) => state.getCurrentShipper
-  );
-  const getShipperOrders = useShipperOrderStore(
-    (state) => state.getShipperOrders
+  const user = useAuthStore((state) => state.user);
+  const myAcceptedOrders = useShipperOrderStore((state) => state.myOrders);
+  const submittingOrderId = useShipperOrderStore(
+    (state) => state.submittingOrderId,
   );
   const updateOrderStatus = useShipperOrderStore(
-    (state) => state.updateOrderStatus
+    (state) => state.updateOrderStatus,
   );
+  const fetchMyOrders = useShipperOrderStore((state) => state.fetchMyOrders);
+  const fetchOrderById = useShipperOrderStore((state) => state.fetchOrderById);
 
-  const activeShipper = getCurrentShipper();
-  // Accepted orders for this shipper (ORDER.delivery_id === activeShipper.account_id)
-  const myAcceptedOrders = getShipperOrders();
+  const activeShipper = user || { account_id: 0, username: "shipper" };
+
+  useEffect(() => {
+    fetchMyOrders({ page: 1, per_page: 50 }).catch(() => {});
+  }, [fetchMyOrders]);
+
+  useEffect(() => {
+    if (orderId) {
+      fetchOrderById(Number(orderId)).catch(() => {});
+    }
+  }, [orderId, fetchOrderById]);
 
   const [manualSelectedId, setManualSelectedId] = useState(null);
   const [activeTab, setActiveTab] = useState("DELIVERY");
@@ -75,6 +82,7 @@ export default function ShipperOrderDetailPage() {
   const [statusSelectionMap, setStatusSelectionMap] = useState({});
   const [cancelReasonMap, setCancelReasonMap] = useState({});
   const [updateFeedback, setUpdateFeedback] = useState(null);
+  const [statusError, setStatusError] = useState(null);
   const [copiedAddress, setCopiedAddress] = useState(false);
 
   const handleCopyAddress = async (address) => {
@@ -96,9 +104,14 @@ export default function ShipperOrderDetailPage() {
   };
 
   const currentOrderId = selectedOrder?.order_id;
+  const allowedTargets = getAllowedTargetStatuses(selectedOrder?.current_status);
+  const rawSelectedTarget = currentOrderId
+    ? statusSelectionMap[currentOrderId]
+    : null;
   const targetStatus =
-    (currentOrderId && statusSelectionMap[currentOrderId]) ||
-    getSuggestedNextStatus(selectedOrder?.current_status);
+    rawSelectedTarget && allowedTargets.includes(rawSelectedTarget)
+      ? rawSelectedTarget
+      : getSuggestedNextStatus(selectedOrder?.current_status);
 
   const cancelReason =
     (currentOrderId && cancelReasonMap[currentOrderId]) ??
@@ -127,26 +140,41 @@ export default function ShipperOrderDetailPage() {
     navigate(`/shipper/detail/${order.order_id}`, { replace: true });
   };
 
-  // Save new status transition to ORDER_STATUS table
-  const handleConfirmStatusUpdate = (statusToApply = targetStatus) => {
-    if (!selectedOrder) return;
+  // Save new status transition to ORDER_STATUS table via PATCH /api/delivery/orders/:id/status
+  const handleConfirmStatusUpdate = async (statusToApply = targetStatus) => {
+    if (
+      !selectedOrder ||
+      submittingOrderId === selectedOrder.order_id ||
+      !allowedTargets.includes(statusToApply)
+    ) {
+      return;
+    }
 
+    setStatusError(null);
     const finalReason =
       statusToApply === "CANCELLED" ? cancelReason.trim() || null : null;
 
     const previousStatus = selectedOrder.current_status;
-    updateOrderStatus(selectedOrder.order_id, statusToApply, finalReason);
+    const result = await updateOrderStatus(
+      selectedOrder.order_id,
+      statusToApply,
+      finalReason,
+    );
 
-    setStatusSelectionMap((prev) => ({
-      ...prev,
-      [selectedOrder.order_id]: getSuggestedNextStatus(statusToApply),
-    }));
+    if (result.ok) {
+      setStatusSelectionMap((prev) => ({
+        ...prev,
+        [selectedOrder.order_id]: getSuggestedNextStatus(statusToApply),
+      }));
 
-    setUpdateFeedback({
-      order_id: selectedOrder.order_id,
-      old_status: previousStatus,
-      new_status: statusToApply,
-    });
+      setUpdateFeedback({
+        order_id: selectedOrder.order_id,
+        old_status: previousStatus,
+        new_status: statusToApply,
+      });
+    } else {
+      setStatusError(result.message);
+    }
   };
 
   const isOrderFinalized =
@@ -170,7 +198,7 @@ export default function ShipperOrderDetailPage() {
         }}
       />
 
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 pt-3 space-y-3">
+      <div className="max-w-[1600px] mx-auto px-3 sm:px-6 lg:px-10 pt-3 space-y-3">
         {/* Top Compact Order Switcher Strip */}
         <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] p-3 shadow-[var(--shadow-sm)]">
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -245,6 +273,14 @@ export default function ShipperOrderDetailPage() {
         {/* Main Order Cockpit */}
         {selectedOrder && (
           <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] shadow-[var(--shadow-md)]">
+            {/* Error Banner if API status update failed */}
+            {statusError && (
+              <div className="bg-[var(--bg-badge-discount)] border-b-2 border-[var(--status-error)] px-4 py-2 flex items-center gap-2 text-xs font-bold text-[var(--status-error)]">
+                <AlertCircle size={16} className="shrink-0" />
+                <span>{statusError}</span>
+              </div>
+            )}
+
             {/* Compact Feedback Banner after status change */}
             {updateFeedback && (
               <div className="bg-[var(--bg-subtle)] border-b-2 border-[var(--status-success)] px-4 py-2 flex items-center justify-between gap-2 text-xs">
@@ -373,12 +409,13 @@ export default function ShipperOrderDetailPage() {
                     )}
                   </div>
 
-                  {/* 4 Status Pill Buttons */}
+                  {/* 4 Status Pill Buttons (forward-only; cancel allowed at ACCEPTED & DELIVERING) */}
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {UPDATABLE_STATUSES.map((statusCode) => {
                       const meta = STATUS_META[statusCode];
                       const StatusIcon = meta.icon;
-                      const isSelected = targetStatus === statusCode;
+                      const isAllowed = allowedTargets.includes(statusCode);
+                      const isSelected = isAllowed && targetStatus === statusCode;
                       const isCurrent =
                         selectedOrder.current_status === statusCode;
 
@@ -386,11 +423,21 @@ export default function ShipperOrderDetailPage() {
                         <button
                           key={statusCode}
                           type="button"
-                          onClick={() => setTargetStatus(statusCode)}
-                          className={`px-3 py-2 rounded-full border-2 text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                          disabled={!isAllowed}
+                          onClick={() => isAllowed && setTargetStatus(statusCode)}
+                          title={
+                            isCurrent
+                              ? "Current order status"
+                              : !isAllowed
+                                ? "Cannot revert to a previous step"
+                                : `Change status to ${meta.code}`
+                          }
+                          className={`px-3 py-2 rounded-full border-2 text-xs font-black uppercase transition-all flex items-center justify-center gap-1.5 ${
                             isSelected
-                              ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
-                              : "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)]"
+                              ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)] cursor-pointer"
+                              : isAllowed
+                                ? "bg-[var(--bg-surface)] text-[var(--text-primary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)] cursor-pointer"
+                                : "bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-light)] opacity-50 cursor-not-allowed"
                           }`}
                         >
                           <StatusIcon size={13} className="shrink-0" />
@@ -441,8 +488,12 @@ export default function ShipperOrderDetailPage() {
                     </span>
                     <button
                       type="button"
+                      disabled={
+                        !allowedTargets.includes(targetStatus) ||
+                        submittingOrderId === selectedOrder.order_id
+                      }
                       onClick={() => handleConfirmStatusUpdate(targetStatus)}
-                      className="px-6 py-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-6 py-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <CheckCircle2 size={14} />
                       Save Status ({targetStatus})

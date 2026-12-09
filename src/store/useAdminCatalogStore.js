@@ -1,296 +1,359 @@
 import { create } from "zustand";
-import { persist, createJSONStorage } from "zustand/middleware";
 import {
-  MOCK_ADDONS,
-  MOCK_ADDON_CATEGORIES,
-  MOCK_PRODUCTS,
-  MOCK_CATEGORIES,
-  MOCK_PRODUCT_ADDONS,
-  MOCK_SIZES,
-  MOCK_COMBOS,
-  MOCK_COMBO_DETAILS,
-} from "../data/mockData";
+  createAdminAddonApi,
+  createAdminAddonCategoryApi,
+  createAdminCategoryApi,
+  createAdminComboApi,
+  createAdminProductApi,
+  deleteAdminAddonApi,
+  deleteAdminComboApi,
+  deleteAdminProductApi,
+  fetchAdminAddonCategoriesApi,
+  fetchAdminAddonsApi,
+  fetchAdminCategoriesApi,
+  fetchAdminCombosApi,
+  fetchAdminProductsApi,
+  fetchAdminSizesApi,
+  updateAdminAddonApi,
+  updateAdminComboApi,
+  updateAdminComboStatusApi,
+  updateAdminProductApi,
+  updateAdminProductStatusApi,
+} from "../api/adminApi";
+import { useCatalogStore } from "./useCatalogStore";
 
-// Store dùng chung cho các trang quản lý danh mục (Admin Add-on, Product, Combo) và trang Customer (Home, Menu)
-// Chưa gọi API: dữ liệu lưu vào localStorage để Admin đổi gì thì Customer thấy ngay, F5 vẫn giữ
-// Giữ đúng cấu trúc bảng trong database.txt và cấu trúc MOCK_PRODUCTS (có sizes đã join)
+let inFlightAdminCatalog = null;
 
-const STORAGE_KEY = "admin_catalog_store_v1";
-
-// localStorage an toàn: bỏ qua lỗi khi trình duyệt chặn hoặc đầy bộ nhớ (ví dụ ảnh base64 quá lớn)
-const safeLocalStorage = {
-  getItem: (name) => {
-    try {
-      return localStorage.getItem(name);
-    } catch {
-      return null;
+function extractApiError(err, fallback) {
+  const data = err?.response?.data;
+  if (data?.errors) {
+    const firstKey = Object.keys(data.errors)[0];
+    if (firstKey && Array.isArray(data.errors[firstKey]) && data.errors[firstKey][0]) {
+      return data.errors[firstKey][0];
     }
-  },
-  setItem: (name, value) => {
-    try {
-      localStorage.setItem(name, value);
-    } catch {
-      // Bỏ qua nếu đầy bộ nhớ trình duyệt
-    }
-  },
-  removeItem: (name) => {
-    try {
-      localStorage.removeItem(name);
-    } catch {
-      // Bỏ qua
-    }
-  },
-};
-
-// Lấy id lớn nhất của một danh sách theo khóa chính rồi cộng 1
-const nextIdOf = (list, key) =>
-  list.reduce((max, item) => Math.max(max, item[key] || 0), 0) + 1;
-
-// Thời gian hiện tại theo định dạng TIMESTAMP của mock: "YYYY-MM-DD HH:mm:ss"
-function formatTimestamp(date = new Date()) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+  return data?.message || fallback;
 }
 
-// Dựng mảng sizes (PRODUCT_SIZE join SIZE) cho một món, giữ product_size_id cũ nếu size đã tồn tại
-// Sắp theo size_id để sizes[0] luôn là size nhỏ nhất (Customer dùng cho "Starts from")
-function buildProductSizes(productId, sizeInputs, existingSizes, allProducts) {
-  let nextSizeId = nextIdOf(
-    allProducts.flatMap((p) => p.sizes || []),
-    "product_size_id",
-  );
+// Derive flat PRODUCT_ADDON rows from hydrated products returned by /api/admin/products
+function deriveProductAddons(products) {
+  const rows = [];
+  let idx = 1;
+  for (const product of products) {
+    for (const addon of product.addons || []) {
+      rows.push({
+        product_addon_id: idx++,
+        product_id: product.product_id,
+        addon_id: addon.addon_id,
+      });
+    }
+  }
+  return rows;
+}
 
-  return [...sizeInputs]
-    .sort((a, b) => a.size_id - b.size_id)
-    .map(({ size_id, price }) => {
-      const existing = existingSizes.find((s) => s.size_id === size_id);
+// Derive flat COMBO_DETAIL rows from hydrated combos returned by /api/admin/combos
+function deriveComboDetails(combos) {
+  const rows = [];
+  for (const combo of combos) {
+    for (const item of combo.items || []) {
+      rows.push({
+        combo_detail_id: item.combo_detail_id,
+        combo_id: combo.combo_id,
+        product_size_id: item.product_size_id,
+        status: item.status,
+      });
+    }
+  }
+  return rows;
+}
+
+export const useAdminCatalogStore = create((set, get) => ({
+  addons: [],
+  addonCategories: [],
+  products: [],
+  productCategories: [],
+  sizes: [],
+  productAddons: [],
+  combos: [],
+  comboDetails: [],
+  loaded: false,
+  loading: false,
+  error: null,
+
+  fetchAdminCatalog: async (force = false) => {
+    const state = get();
+    if (state.loaded && !force) {
+      return state;
+    }
+
+    if (inFlightAdminCatalog && !force) {
+      return inFlightAdminCatalog;
+    }
+
+    set({ loading: true, error: null });
+
+    inFlightAdminCatalog = Promise.all([
+      fetchAdminProductsApi(),
+      fetchAdminCategoriesApi(),
+      fetchAdminSizesApi(),
+      fetchAdminAddonsApi(),
+      fetchAdminAddonCategoriesApi(),
+      fetchAdminCombosApi(),
+    ])
+      .then(([prodRes, catRes, sizeRes, addonRes, addonCatRes, comboRes]) => {
+        const products = Array.isArray(prodRes?.data) ? prodRes.data : [];
+        const combos = Array.isArray(comboRes?.data) ? comboRes.data : [];
+
+        const nextState = {
+          products,
+          productCategories: Array.isArray(catRes?.data) ? catRes.data : [],
+          sizes: Array.isArray(sizeRes?.data) ? sizeRes.data : [],
+          addons: Array.isArray(addonRes?.data) ? addonRes.data : [],
+          addonCategories: Array.isArray(addonCatRes?.data)
+            ? addonCatRes.data
+            : [],
+          combos,
+          productAddons: deriveProductAddons(products),
+          comboDetails: deriveComboDetails(combos),
+          loaded: true,
+          loading: false,
+          error: null,
+        };
+
+        set(nextState);
+        return nextState;
+      })
+      .catch((err) => {
+        const message = extractApiError(
+          err,
+          "Unable to load admin catalog data from server.",
+        );
+        set({ loading: false, error: message });
+        return null;
+      })
+      .finally(() => {
+        inFlightAdminCatalog = null;
+      });
+
+    return inFlightAdminCatalog;
+  },
+
+  // ===================== ADD-ON =====================
+  addAddon: async (values) => {
+    const res = await createAdminAddonApi(values);
+    const created = res?.data;
+    if (created) {
+      set((state) => ({
+        addons: [created, ...state.addons],
+      }));
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return created;
+  },
+
+  updateAddon: async (addonId, values) => {
+    const res = await updateAdminAddonApi(addonId, values);
+    const updated = res?.data;
+    if (updated) {
+      set((state) => ({
+        addons: state.addons.map((a) =>
+          a.addon_id === addonId ? updated : a,
+        ),
+      }));
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return updated;
+  },
+
+  deleteAddon: async (addonId) => {
+    await deleteAdminAddonApi(addonId);
+    set((state) => {
+      const nextProducts = state.products.map((p) => ({
+        ...p,
+        addons: (p.addons || []).filter((a) => a.addon_id !== addonId),
+      }));
       return {
-        product_size_id: existing ? existing.product_size_id : nextSizeId++,
-        size_id,
-        product_id: productId,
-        price,
-        size_name:
-          MOCK_SIZES.find((s) => s.size_id === size_id)?.size_name || null,
+        addons: state.addons.filter((a) => a.addon_id !== addonId),
+        products: nextProducts,
+        productAddons: deriveProductAddons(nextProducts),
       };
     });
-}
+    useCatalogStore.getState().invalidateCatalog();
+  },
 
-// Thay toàn bộ dòng COMBO_DETAIL của một combo
-// Bảng COMBO_DETAIL không có cột số lượng: mỗi phần là 1 dòng, số lượng 2 = 2 dòng cùng product_size_id
-function replaceComboDetails(comboDetails, comboId, items) {
-  const kept = comboDetails.filter((cd) => cd.combo_id !== comboId);
-  let nextId = nextIdOf(comboDetails, "combo_detail_id");
-  const added = items.flatMap(({ product_size_id, quantity }) =>
-    Array.from({ length: quantity }, () => ({
-      combo_detail_id: nextId++,
-      combo_id: comboId,
-      product_size_id,
-    })),
-  );
-  return [...kept, ...added];
-}
-
-// Thay toàn bộ dòng PRODUCT_ADDON của một món bằng danh sách addonIds mới
-function replaceProductAddons(productAddons, productId, addonIds) {
-  const kept = productAddons.filter((pa) => pa.product_id !== productId);
-  let nextId = nextIdOf(productAddons, "product_addon_id");
-  const added = addonIds.map((addon_id) => ({
-    product_addon_id: nextId++,
-    product_id: productId,
-    addon_id,
-  }));
-  return [...kept, ...added];
-}
-
-export const useAdminCatalogStore = create(
-  persist(
-    (set, get) => ({
-      addons: MOCK_ADDONS,
-      addonCategories: MOCK_ADDON_CATEGORIES,
-      products: MOCK_PRODUCTS,
-      productCategories: MOCK_CATEGORIES,
-      productAddons: MOCK_PRODUCT_ADDONS,
-      combos: MOCK_COMBOS,
-      comboDetails: MOCK_COMBO_DETAILS,
-
-      // ===================== ADD-ON =====================
-      addAddon: (values) => {
-        const addonId = nextIdOf(get().addons, "addon_id");
-        set((state) => ({
-          addons: [{ addon_id: addonId, ...values }, ...state.addons],
-        }));
-        return addonId;
-      },
-
-      updateAddon: (addonId, values) =>
-        set((state) => ({
-          addons: state.addons.map((a) =>
-            a.addon_id === addonId ? { ...a, ...values } : a,
-          ),
-        })),
-
-      // Xóa add-on và các liên kết PRODUCT_ADDON trỏ tới nó
-      deleteAddon: (addonId) =>
-        set((state) => ({
-          addons: state.addons.filter((a) => a.addon_id !== addonId),
-          productAddons: state.productAddons.filter(
-            (pa) => pa.addon_id !== addonId,
-          ),
-        })),
-
-      addAddonCategory: (categoryName) => {
-        const categoryId = nextIdOf(get().addonCategories, "category_id");
-        set((state) => ({
-          addonCategories: [
-            ...state.addonCategories,
-            { category_id: categoryId, category_name: categoryName },
-          ],
-        }));
-        return categoryId;
-      },
-
-      // ===================== PRODUCT =====================
-      addProduct: (values, sizeInputs, addonIds) => {
-        const { products, productAddons } = get();
-        const productId = nextIdOf(products, "product_id");
-        const newProduct = {
-          product_id: productId,
-          ...values,
-          created_at: formatTimestamp(),
-          review_count: 0,
-          total_rating: 0,
-          sizes: buildProductSizes(productId, sizeInputs, [], products),
-        };
-        set({
-          products: [newProduct, ...products],
-          productAddons: replaceProductAddons(
-            productAddons,
-            productId,
-            addonIds,
-          ),
-        });
-        return productId;
-      },
-
-      updateProduct: (productId, values, sizeInputs, addonIds) => {
-        const { products, productAddons } = get();
-        set({
-          products: products.map((p) =>
-            p.product_id === productId
-              ? {
-                  ...p,
-                  ...values,
-                  sizes: buildProductSizes(
-                    productId,
-                    sizeInputs,
-                    p.sizes || [],
-                    products,
-                  ),
-                }
-              : p,
-          ),
-          productAddons: replaceProductAddons(
-            productAddons,
-            productId,
-            addonIds,
-          ),
-        });
-      },
-
-      // Đổi trạng thái món: AVAILABLE (mở bán) / UNAVAILABLE (ngừng bán, chỉ Admin thấy)
-      setProductStatus: (productId, status) =>
-        set((state) => ({
-          products: state.products.map((p) =>
-            p.product_id === productId ? { ...p, status } : p,
-          ),
-        })),
-
-      addProductCategory: (categoryName) => {
-        const categoryId = nextIdOf(get().productCategories, "category_id");
-        set((state) => ({
-          productCategories: [
-            ...state.productCategories,
-            { category_id: categoryId, category_name: categoryName },
-          ],
-        }));
-        return categoryId;
-      },
-
-      // ===================== COMBO =====================
-      // items = [{ product_size_id, quantity }]
-      addCombo: (values, items) => {
-        const { combos, comboDetails } = get();
-        const comboId = nextIdOf(combos, "combo_id");
-        const newCombo = {
-          combo_id: comboId,
-          ...values,
-          created_at: formatTimestamp(),
-          review_count: 0,
-          total_rating: 0,
-        };
-        set({
-          combos: [newCombo, ...combos],
-          comboDetails: replaceComboDetails(comboDetails, comboId, items),
-        });
-        return comboId;
-      },
-
-      // Sửa combo: giữ combo_id, created_at, số đánh giá; thay toàn bộ COMBO_DETAIL
-      updateCombo: (comboId, values, items) => {
-        const { combos, comboDetails } = get();
-        set({
-          combos: combos.map((c) =>
-            c.combo_id === comboId ? { ...c, ...values } : c,
-          ),
-          comboDetails: replaceComboDetails(comboDetails, comboId, items),
-        });
-      },
-
-      // Đổi trạng thái combo: AVAILABLE (mở bán) <-> UNAVAILABLE (ngừng bán, khách không thấy)
-      toggleComboStatus: (comboId) =>
-        set((state) => ({
-          combos: state.combos.map((c) =>
-            c.combo_id === comboId
-              ? {
-                  ...c,
-                  status:
-                    c.status === "UNAVAILABLE" ? "AVAILABLE" : "UNAVAILABLE",
-                }
-              : c,
-          ),
-        })),
-    }),
-    {
-      name: STORAGE_KEY,
-      storage: createJSONStorage(() => safeLocalStorage),
-      // Chỉ lưu dữ liệu, không lưu các hàm action
-      partialize: (state) => ({
-        addons: state.addons,
-        addonCategories: state.addonCategories,
-        products: state.products,
-        productCategories: state.productCategories,
-        productAddons: state.productAddons,
-        combos: state.combos,
-        comboDetails: state.comboDetails,
-      }),
-      // Phiên bản 1: bỏ trạng thái SOLD_OUT -> dữ liệu cũ đã lưu chuyển sang UNAVAILABLE (ngừng bán)
-      version: 1,
-      migrate: (persistedState) => ({
-        ...persistedState,
-        products: (persistedState?.products || []).map((p) =>
-          p.status === "SOLD_OUT" ? { ...p, status: "UNAVAILABLE" } : p,
-        ),
-      }),
-    },
-  ),
-);
-
-// Đồng bộ giữa các tab trình duyệt: tab khác lưu thay đổi (ví dụ Admin đổi trạng thái món)
-// thì tab này đọc lại dữ liệu ngay, không cần F5
-if (typeof window !== "undefined") {
-  window.addEventListener("storage", (event) => {
-    if (event.key === STORAGE_KEY) {
-      useAdminCatalogStore.persist.rehydrate();
+  addAddonCategory: async (categoryName) => {
+    const res = await createAdminAddonCategoryApi({
+      category_name: categoryName,
+    });
+    const created = res?.data;
+    if (created) {
+      set((state) => ({
+        addonCategories: [...state.addonCategories, created],
+      }));
     }
-  });
-}
+    return created?.category_id ?? null;
+  },
+
+  // ===================== PRODUCT =====================
+  addProduct: async (values, sizeInputs, addonIds) => {
+    const res = await createAdminProductApi({
+      ...values,
+      sizes: sizeInputs,
+      addon_ids: addonIds,
+    });
+    const created = res?.data;
+    if (created) {
+      set((state) => {
+        const nextProducts = [created, ...state.products];
+        return {
+          products: nextProducts,
+          productAddons: deriveProductAddons(nextProducts),
+        };
+      });
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return created;
+  },
+
+  updateProduct: async (productId, values, sizeInputs, addonIds) => {
+    const res = await updateAdminProductApi(productId, {
+      ...values,
+      sizes: sizeInputs,
+      addon_ids: addonIds,
+    });
+    const updated = res?.data;
+    if (updated) {
+      set((state) => {
+        const nextProducts = state.products.map((p) =>
+          p.product_id === productId ? updated : p,
+        );
+        return {
+          products: nextProducts,
+          productAddons: deriveProductAddons(nextProducts),
+        };
+      });
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return updated;
+  },
+
+  setProductStatus: async (productId, status) => {
+    const res = await updateAdminProductStatusApi(productId, status);
+    const updated = res?.data;
+    if (updated) {
+      set((state) => ({
+        products: state.products.map((p) =>
+          p.product_id === productId ? updated : p,
+        ),
+      }));
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return updated;
+  },
+
+  deleteProduct: async (productId) => {
+    await deleteAdminProductApi(productId);
+    set((state) => {
+      const nextProducts = state.products.filter(
+        (p) => p.product_id !== productId,
+      );
+      return {
+        products: nextProducts,
+        productAddons: deriveProductAddons(nextProducts),
+      };
+    });
+    useCatalogStore.getState().invalidateCatalog();
+  },
+
+  addProductCategory: async (categoryName) => {
+    const res = await createAdminCategoryApi({
+      category_name: categoryName,
+    });
+    const created = res?.data;
+    if (created) {
+      set((state) => ({
+        productCategories: [...state.productCategories, created],
+      }));
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return created?.category_id ?? null;
+  },
+
+  // ===================== COMBO =====================
+  addCombo: async (values, items) => {
+    const res = await createAdminComboApi({
+      ...values,
+      items: items.map((item) => ({
+        product_size_id: item.product_size_id,
+        quantity: item.quantity || 1,
+        status: "AVAILABLE",
+      })),
+    });
+    const created = res?.data;
+    if (created) {
+      set((state) => {
+        const nextCombos = [created, ...state.combos];
+        return {
+          combos: nextCombos,
+          comboDetails: deriveComboDetails(nextCombos),
+        };
+      });
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return created;
+  },
+
+  updateCombo: async (comboId, values, items) => {
+    const res = await updateAdminComboApi(comboId, {
+      ...values,
+      items: items.map((item) => ({
+        product_size_id: item.product_size_id,
+        quantity: item.quantity || 1,
+        status: "AVAILABLE",
+      })),
+    });
+    const updated = res?.data;
+    if (updated) {
+      set((state) => {
+        const nextCombos = state.combos.map((c) =>
+          c.combo_id === comboId ? updated : c,
+        );
+        return {
+          combos: nextCombos,
+          comboDetails: deriveComboDetails(nextCombos),
+        };
+      });
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return updated;
+  },
+
+  toggleComboStatus: async (comboId) => {
+    const target = get().combos.find((c) => c.combo_id === comboId);
+    const nextStatus =
+      target?.status === "UNAVAILABLE" ? "AVAILABLE" : "UNAVAILABLE";
+    const res = await updateAdminComboStatusApi(comboId, nextStatus);
+    const updated = res?.data;
+    if (updated) {
+      set((state) => ({
+        combos: state.combos.map((c) =>
+          c.combo_id === comboId ? updated : c,
+        ),
+      }));
+      useCatalogStore.getState().invalidateCatalog();
+    }
+    return updated;
+  },
+
+  deleteCombo: async (comboId) => {
+    await deleteAdminComboApi(comboId);
+    set((state) => {
+      const nextCombos = state.combos.filter((c) => c.combo_id !== comboId);
+      return {
+        combos: nextCombos,
+        comboDetails: deriveComboDetails(nextCombos),
+      };
+    });
+    useCatalogStore.getState().invalidateCatalog();
+  },
+}));
