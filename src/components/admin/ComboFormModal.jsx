@@ -580,9 +580,7 @@ export default function ComboFormModal({
               <input
                 type="text"
                 value={formData.badge}
-                onChange={(e) =>
-                  handleChange("badge", e.target.value.toUpperCase())
-                }
+                onChange={(e) => handleChange("badge", e.target.value)}
                 maxLength={MAX_TEXT_LENGTH}
                 placeholder="e.g. BEST SELLER"
                 className={`${INPUT_CLASS} font-black uppercase`}
@@ -594,7 +592,7 @@ export default function ComboFormModal({
                     type="button"
                     onClick={() => handleChange("badge", badge)}
                     className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border transition-all cursor-pointer ${
-                      formData.badge === badge
+                      formData.badge.trim().toUpperCase() === badge
                         ? "bg-[var(--btn-primary-default)] text-[var(--text-inverse)] border-[var(--btn-primary-default)]"
                         : "bg-[var(--bg-main)] text-[var(--text-secondary)] border-[var(--border-divider)] hover:border-[var(--btn-primary-default)]"
                     }`}

@@ -67,7 +67,6 @@ export default function ImageInputField({
   return (
     <div className="flex items-start gap-3">
       <ImageThumbnail
-        key={value}
         src={value}
         alt={previewAlt}
         sizeClass="w-16 h-16"
