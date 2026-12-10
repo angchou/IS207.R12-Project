@@ -12,6 +12,8 @@ import {
   Info,
 } from "lucide-react";
 import ImageInputField, { ImageThumbnail } from "../common/ImageInputField";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 import { PRODUCT_TAGS, getProductStatusMeta } from "./productConstants";
 import {
   COMBO_STATUS,
@@ -76,6 +78,7 @@ export default function ComboFormModal({
   onSubmit,
 }) {
   const isEditing = Boolean(combo);
+  const { pending: submitting, run } = useSubmitLock();
   const sizeIndex = useMemo(() => buildSizeIndex(products), [products]);
 
   const [formData, setFormData] = useState({
@@ -193,7 +196,7 @@ export default function ComboFormModal({
   };
 
   // Kiểm tra dữ liệu hợp lệ trước khi lưu
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const trimmedName = formData.combo_name.trim();
@@ -258,19 +261,21 @@ export default function ComboFormModal({
       formData.description.trim() || buildComboDescription(detailedItems)
     ).slice(0, MAX_TEXT_LENGTH);
 
-    onSubmit({
-      values: {
-        combo_name: trimmedName,
-        price: roundedPrice,
-        original_price: originalPrice,
-        image: formData.image.trim(),
-        description,
-        badge: trimmedBadge,
-        tag: formData.tag,
-        status: formData.status,
-      },
-      items,
-    });
+    await run(() =>
+      onSubmit({
+        values: {
+          combo_name: trimmedName,
+          price: roundedPrice,
+          original_price: originalPrice,
+          image: formData.image.trim(),
+          description,
+          badge: trimmedBadge,
+          tag: formData.tag,
+          status: formData.status,
+        },
+        items,
+      }),
+    );
   };
 
   return (
@@ -288,8 +293,9 @@ export default function ComboFormModal({
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="p-2 rounded-full hover:bg-[var(--bg-surface)]/10 text-[var(--bg-hero)] cursor-pointer"
+            className="p-2 rounded-full hover:bg-[var(--bg-surface)]/10 text-[var(--bg-hero)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X size={18} />
           </button>
@@ -714,18 +720,21 @@ export default function ComboFormModal({
           <div className="px-5 sm:px-6 py-4 border-t border-[var(--border-light)] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 shrink-0">
             <button
               type="button"
+              disabled={submitting}
               onClick={onClose}
-              className="w-full sm:w-auto px-5 py-3 sm:py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-5 py-3 sm:py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
-            <button
+            <LoadingButton
               type="submit"
+              loading={submitting}
+              loadingText={isEditing ? "Saving..." : "Creating..."}
+              icon={isEditing ? <Save size={15} /> : <Plus size={15} />}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             >
-              {isEditing ? <Save size={15} /> : <Plus size={15} />}
               {isEditing ? "Save Changes" : "Create Combo"}
-            </button>
+            </LoadingButton>
           </div>
         </form>
       </div>

@@ -315,7 +315,7 @@ export default function BannerEditorForm({
           type="button"
           disabled={saving || uploadingImage}
           onClick={() => onSave(false)}
-          className="px-5 py-2.5 rounded-full text-xs font-bold uppercase border-2 border-[var(--btn-primary-default)] text-[var(--btn-primary-default)] hover:bg-[var(--bg-badge-discount)] transition-all cursor-pointer disabled:opacity-60"
+          className="px-5 py-2.5 rounded-full text-xs font-bold uppercase border-2 border-[var(--btn-primary-default)] text-[var(--btn-primary-default)] hover:bg-[var(--bg-badge-discount)] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           Save Draft
         </button>
@@ -323,9 +323,14 @@ export default function BannerEditorForm({
           type="button"
           disabled={saving || uploadingImage}
           onClick={() => onSave(true)}
-          className="px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-md)] transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60"
+          className="px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-md)] transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
         >
-          <Save size={15} /> {saving ? "Saving..." : "Save & Publish Banner"}
+          {saving ? (
+            <Loader2 size={15} className="animate-spin shrink-0" />
+          ) : (
+            <Save size={15} />
+          )}{" "}
+          {saving ? "Saving..." : "Save & Publish Banner"}
         </button>
       </div>
     </div>

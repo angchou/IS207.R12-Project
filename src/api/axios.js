@@ -33,4 +33,71 @@ api.interceptors.response.use(
   },
 );
 
+const inFlightMutations = new Map();
+
+function buildMutationKey(method, url, data, params) {
+  if (typeof FormData !== "undefined" && data instanceof FormData) {
+    return null;
+  }
+  try {
+    const serializedData = JSON.stringify(data ?? null);
+    const serializedParams = JSON.stringify(params ?? null);
+    return `${method}:${url}:${serializedParams}:${serializedData}`;
+  } catch {
+    return null;
+  }
+}
+
+["post", "put", "patch"].forEach((method) => {
+  const originalMethod = api[method].bind(api);
+  api[method] = (url, data, config) => {
+    if (config?.allowDuplicate) {
+      return originalMethod(url, data, config);
+    }
+    const key = buildMutationKey(
+      method.toUpperCase(),
+      url,
+      data,
+      config?.params,
+    );
+    if (!key) {
+      return originalMethod(url, data, config);
+    }
+    const existing = inFlightMutations.get(key);
+    if (existing) {
+      return existing;
+    }
+    const requestPromise = originalMethod(url, data, config).finally(() => {
+      inFlightMutations.delete(key);
+    });
+    inFlightMutations.set(key, requestPromise);
+    return requestPromise;
+  };
+});
+
+const originalDelete = api.delete.bind(api);
+api.delete = (url, config) => {
+  if (config?.allowDuplicate) {
+    return originalDelete(url, config);
+  }
+  const key = buildMutationKey(
+    "DELETE",
+    url,
+    config?.data,
+    config?.params,
+  );
+  if (!key) {
+    return originalDelete(url, config);
+  }
+  const existing = inFlightMutations.get(key);
+  if (existing) {
+    return existing;
+  }
+  const requestPromise = originalDelete(url, config).finally(() => {
+    inFlightMutations.delete(key);
+  });
+  inFlightMutations.set(key, requestPromise);
+  return requestPromise;
+};
+
 export default api;

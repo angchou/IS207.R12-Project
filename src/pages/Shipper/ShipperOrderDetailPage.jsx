@@ -35,6 +35,8 @@ import {
 } from "../../components/shipper/shipperConstants";
 import OrderProgressStepper from "../../components/shipper/OrderProgressStepper";
 import OrderItemsList from "../../components/shipper/OrderItemsList";
+import LoadingButton from "../../components/common/LoadingButton";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 
 const DETAIL_TABS = [
   { key: "DELIVERY", label: "1. Delivery & Address", icon: MapPin },
@@ -58,6 +60,8 @@ export default function ShipperOrderDetailPage() {
   const fetchOrderById = useShipperOrderStore((state) => state.fetchOrderById);
 
   const activeShipper = user || { account_id: 0, username: "shipper" };
+  const { pending: updatingStatusLock, run: runStatusUpdate } =
+    useSubmitLock();
 
   useEffect(() => {
     fetchMyOrders({ page: 1, per_page: 50 }).catch(() => {});
@@ -150,32 +154,39 @@ export default function ShipperOrderDetailPage() {
       return;
     }
 
-    setStatusError(null);
-    const finalReason =
-      statusToApply === "CANCELLED" ? cancelReason.trim() || null : null;
+    await runStatusUpdate(async () => {
+      setStatusError(null);
+      const finalReason =
+        statusToApply === "CANCELLED" ? cancelReason.trim() || null : null;
 
-    const previousStatus = selectedOrder.current_status;
-    const result = await updateOrderStatus(
-      selectedOrder.order_id,
-      statusToApply,
-      finalReason,
-    );
+      const previousStatus = selectedOrder.current_status;
+      const result = await updateOrderStatus(
+        selectedOrder.order_id,
+        statusToApply,
+        finalReason,
+      );
 
-    if (result.ok) {
-      setStatusSelectionMap((prev) => ({
-        ...prev,
-        [selectedOrder.order_id]: getSuggestedNextStatus(statusToApply),
-      }));
+      if (result.ok) {
+        setStatusSelectionMap((prev) => ({
+          ...prev,
+          [selectedOrder.order_id]: getSuggestedNextStatus(statusToApply),
+        }));
 
-      setUpdateFeedback({
-        order_id: selectedOrder.order_id,
-        old_status: previousStatus,
-        new_status: statusToApply,
-      });
-    } else {
-      setStatusError(result.message);
-    }
+        setUpdateFeedback({
+          order_id: selectedOrder.order_id,
+          old_status: previousStatus,
+          new_status: statusToApply,
+        });
+      } else {
+        setStatusError(result.message);
+      }
+    });
   };
+
+  const isUpdatingStatus = Boolean(
+    updatingStatusLock ||
+      (selectedOrder && submittingOrderId === selectedOrder.order_id),
+  );
 
   const isOrderFinalized =
     selectedOrder?.current_status === "COMPLETED" ||
@@ -396,16 +407,19 @@ export default function ShipperOrderDetailPage() {
                     </span>
 
                     {recommendedNext && (
-                      <button
+                      <LoadingButton
                         type="button"
+                        loading={isUpdatingStatus}
+                        loadingText={`Updating to ${recommendedNext}...`}
+                        spinnerSize={14}
+                        icon={<CheckCircle2 size={14} />}
                         onClick={() =>
                           handleConfirmStatusUpdate(recommendedNext)
                         }
                         className="px-4 py-1.5 rounded-full bg-[var(--status-success)] hover:bg-[var(--btn-accent-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <CheckCircle2 size={14} />
                         1-Tap Advance to {recommendedNext}
-                      </button>
+                      </LoadingButton>
                     )}
                   </div>
 
@@ -486,18 +500,18 @@ export default function ShipperOrderDetailPage() {
                         {targetStatus}
                       </strong>
                     </span>
-                    <button
+                    <LoadingButton
                       type="button"
-                      disabled={
-                        !allowedTargets.includes(targetStatus) ||
-                        submittingOrderId === selectedOrder.order_id
-                      }
+                      loading={isUpdatingStatus}
+                      loadingText="Saving Status..."
+                      disabled={!allowedTargets.includes(targetStatus)}
+                      spinnerSize={14}
+                      icon={<CheckCircle2 size={14} />}
                       onClick={() => handleConfirmStatusUpdate(targetStatus)}
-                      className="px-6 py-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="px-6 py-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
-                      <CheckCircle2 size={14} />
                       Save Status ({targetStatus})
-                    </button>
+                    </LoadingButton>
                   </div>
                 </div>
               )}

@@ -219,6 +219,9 @@ export const useShipperOrderStore = create((set, get) => ({
   },
 
   acceptOrder: async (orderId) => {
+    if (get().submittingOrderId !== null) {
+      return { ok: false, message: "Another order action is already in progress." };
+    }
     set({ submittingOrderId: Number(orderId), error: null });
     try {
       const res = await acceptDeliveryOrderApi(orderId);
@@ -255,6 +258,9 @@ export const useShipperOrderStore = create((set, get) => ({
   },
 
   updateOrderStatus: async (orderId, targetStatusName, cancelReason = null) => {
+    if (get().submittingOrderId !== null) {
+      return { ok: false, message: "Status update is already in progress." };
+    }
     set({ submittingOrderId: Number(orderId), error: null });
     try {
       const res = await updateDeliveryOrderStatusApi(orderId, {

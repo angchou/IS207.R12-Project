@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Edit, Trash2, Shield, Truck } from "lucide-react";
+import { Edit, Trash2, Shield, Truck, Loader2 } from "lucide-react";
 
 // Cấu hình màu sắc và biểu tượng theo vai trò nhân sự cửa hàng (Admin & Shipper)
 const ROLE_BADGE_MAP = {
@@ -23,6 +23,7 @@ function AccountTableRow({
   roleName,
   onEdit,
   onDelete,
+  deleting = false,
 }) {
   const badge = ROLE_BADGE_MAP[roleName] || ROLE_BADGE_MAP.Shipper;
 
@@ -77,11 +78,16 @@ function AccountTableRow({
           </button>
           <button
             type="button"
+            disabled={deleting}
             onClick={() => onDelete(account)}
-            className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-badge-discount)] transition-colors cursor-pointer"
+            className="p-2 rounded-full text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-badge-discount)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
             title="Delete Account"
           >
-            <Trash2 size={16} />
+            {deleting ? (
+              <Loader2 size={16} className="animate-spin text-[var(--status-error)]" />
+            ) : (
+              <Trash2 size={16} />
+            )}
           </button>
         </div>
       </td>

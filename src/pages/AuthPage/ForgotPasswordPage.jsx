@@ -10,6 +10,8 @@ import {
   Send,
 } from "lucide-react";
 import { forgotPasswordApi, resetPasswordApi } from "../../api/authApi";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../../components/common/LoadingButton";
 
 function extractApiError(err, fallback) {
   const data = err?.response?.data;
@@ -36,7 +38,7 @@ export default function ForgotPasswordPage() {
 
   // Mode 1: Request reset link
   const [requestEmail, setRequestEmail] = useState(urlEmail);
-  const [sendingLink, setSendingLink] = useState(false);
+  const { pending: sendingLink, run: runSendLink } = useSubmitLock();
   const [linkSentMessage, setLinkSentMessage] = useState("");
   const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -45,7 +47,7 @@ export default function ForgotPasswordPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
-  const [resetting, setResetting] = useState(false);
+  const { pending: resetting, run: runResetPassword } = useSubmitLock();
   const [resetSuccess, setResetSuccess] = useState("");
 
   const [error, setError] = useState("");
@@ -60,7 +62,6 @@ export default function ForgotPasswordPage() {
 
   const handleRequestResetLink = async (e) => {
     e.preventDefault();
-    if (sendingLink) return;
 
     const cleanEmail = requestEmail.trim().toLowerCase();
     if (!cleanEmail) {
@@ -68,30 +69,28 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    setError("");
-    setSendingLink(true);
-    try {
-      const res = await forgotPasswordApi(cleanEmail);
-      setLinkSentMessage(
-        res?.message ||
-          "If an account matches that email address, we have sent a password reset link. Please check your inbox.",
-      );
-      setResendCooldown(60);
-    } catch (err) {
-      setError(
-        extractApiError(
-          err,
-          "Unable to send reset email right now. Please try again later.",
-        ),
-      );
-    } finally {
-      setSendingLink(false);
-    }
+    await runSendLink(async () => {
+      setError("");
+      try {
+        const res = await forgotPasswordApi(cleanEmail);
+        setLinkSentMessage(
+          res?.message ||
+            "If an account matches that email address, we have sent a password reset link. Please check your inbox.",
+        );
+        setResendCooldown(60);
+      } catch (err) {
+        setError(
+          extractApiError(
+            err,
+            "Unable to send reset email right now. Please try again later.",
+          ),
+        );
+      }
+    });
   };
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
-    if (resetting) return;
 
     if (newPassword.length < 6) {
       setError("New password must be at least 6 characters.");
@@ -103,32 +102,31 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    setError("");
-    setResetting(true);
-    try {
-      const res = await resetPasswordApi({
-        email: urlEmail,
-        token: urlToken,
-        password: newPassword,
-        password_confirmation: confirmPassword,
-      });
-      setResetSuccess(
-        res?.message ||
-          "Your password has been reset successfully. Redirecting to login...",
-      );
-      setTimeout(() => {
-        navigate("/auth/login?reset=1", { replace: true });
-      }, 1800);
-    } catch (err) {
-      setError(
-        extractApiError(
-          err,
-          "This password reset link is invalid or has expired. Please request a new one.",
-        ),
-      );
-    } finally {
-      setResetting(false);
-    }
+    await runResetPassword(async () => {
+      setError("");
+      try {
+        const res = await resetPasswordApi({
+          email: urlEmail,
+          token: urlToken,
+          password: newPassword,
+          password_confirmation: confirmPassword,
+        });
+        setResetSuccess(
+          res?.message ||
+            "Your password has been reset successfully. Redirecting to login...",
+        );
+        setTimeout(() => {
+          navigate("/auth/login?reset=1", { replace: true });
+        }, 1800);
+      } catch (err) {
+        setError(
+          extractApiError(
+            err,
+            "This password reset link is invalid or has expired. Please request a new one.",
+          ),
+        );
+      }
+    });
   };
 
   const switchToRequestNewLink = () => {
@@ -258,13 +256,14 @@ export default function ForgotPasswordPage() {
                 </div>
               </div>
 
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={resetting}
-                className="w-full py-2.5 mt-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-60 text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider transition cursor-pointer"
+                loading={resetting}
+                loadingText="Updating Password..."
+                className="w-full py-2.5 mt-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-60 text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition cursor-pointer"
               >
-                {resetting ? "Updating Password..." : "Reset Password"}
-              </button>
+                Reset Password
+              </LoadingButton>
             </form>
           )
         ) : linkSentMessage ? (
@@ -285,18 +284,18 @@ export default function ForgotPasswordPage() {
               </p>
             </div>
 
-            <button
+            <LoadingButton
               type="button"
-              disabled={sendingLink || resendCooldown > 0}
+              loading={sendingLink}
+              loadingText="Sending..."
+              disabled={resendCooldown > 0}
               onClick={handleRequestResetLink}
-              className="w-full py-2.5 rounded-full border-2 border-[var(--border-divider)] bg-[var(--bg-surface)] hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] text-[var(--text-primary)] font-bold text-xs uppercase tracking-wider transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              className="w-full py-2.5 rounded-full border-2 border-[var(--border-divider)] bg-[var(--bg-surface)] hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] text-[var(--text-primary)] font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-50"
             >
               {resendCooldown > 0
                 ? `Resend Link in ${resendCooldown}s`
-                : sendingLink
-                  ? "Sending..."
-                  : "Resend Reset Link"}
-            </button>
+                : "Resend Reset Link"}
+            </LoadingButton>
 
             <button
               type="button"
@@ -327,14 +326,16 @@ export default function ForgotPasswordPage() {
               />
             </div>
 
-            <button
+            <LoadingButton
               type="submit"
-              disabled={sendingLink}
+              loading={sendingLink}
+              loadingText="Sending Reset Link..."
+              spinnerSize={14}
+              icon={<Send size={14} />}
               className="w-full py-2.5 mt-2 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-60 text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition cursor-pointer"
             >
-              <Send size={14} />
-              {sendingLink ? "Sending Reset Link..." : "Send Reset Link"}
-            </button>
+              Send Reset Link
+            </LoadingButton>
           </form>
         )}
 

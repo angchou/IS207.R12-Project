@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { X, Eye, EyeOff, Save, UserPlus, AlertCircle } from "lucide-react";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 border border-[var(--border-divider)] bg-[var(--bg-main)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]";
@@ -23,6 +25,7 @@ export default function AccountFormModal({
 
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const { pending: submitting, run } = useSubmitLock();
 
   // Cập nhật từng trường trong form
   const handleChange = (field, value) => {
@@ -31,7 +34,7 @@ export default function AccountFormModal({
   };
 
   // Kiểm tra dữ liệu hợp lệ trước khi lưu (username, email unique, password)
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const trimmedUsername = formData.username.trim();
@@ -68,12 +71,14 @@ export default function AccountFormModal({
       return;
     }
 
-    onSubmit({
-      ...formData,
-      username: trimmedUsername,
-      email: trimmedEmail,
-      role_id: Number(formData.role_id),
-    });
+    await run(() =>
+      onSubmit({
+        ...formData,
+        username: trimmedUsername,
+        email: trimmedEmail,
+        role_id: Number(formData.role_id),
+      }),
+    );
   };
 
   return (
@@ -91,8 +96,9 @@ export default function AccountFormModal({
           </div>
           <button
             type="button"
+            disabled={submitting}
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[var(--bg-surface)]/10 text-[var(--bg-hero)] cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-[var(--bg-surface)]/10 text-[var(--bg-hero)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X size={18} />
           </button>
@@ -185,18 +191,21 @@ export default function AccountFormModal({
           <div className="pt-4 border-t border-[var(--border-light)] flex items-center justify-end gap-3">
             <button
               type="button"
+              disabled={submitting}
               onClick={onClose}
-              className="px-5 py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer"
+              className="px-5 py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
-            <button
+            <LoadingButton
               type="submit"
+              loading={submitting}
+              loadingText={isEditing ? "Saving..." : "Creating..."}
+              icon={isEditing ? <Save size={15} /> : <UserPlus size={15} />}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             >
-              {isEditing ? <Save size={15} /> : <UserPlus size={15} />}
               {isEditing ? "Save Changes" : "Create Account"}
-            </button>
+            </LoadingButton>
           </div>
         </form>
       </div>

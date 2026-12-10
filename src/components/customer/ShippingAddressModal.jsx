@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { X, Save, MapPin, AlertCircle } from "lucide-react";
 import Dialog from "../common/Dialog";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 border border-[var(--border-divider)] bg-[var(--bg-main)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]";
@@ -24,6 +26,8 @@ export default function ShippingAddressModal({
     address: address?.address || "",
   });
   const [error, setError] = useState("");
+  const { pending: localSubmitting, run } = useSubmitLock();
+  const isBusy = Boolean(submitting || localSubmitting);
 
   const handleChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -61,7 +65,7 @@ export default function ShippingAddressModal({
       return;
     }
 
-    const result = await onSubmit(cleaned);
+    const result = await run(() => onSubmit(cleaned));
     if (result && !result.ok && result.message) {
       setError(result.message);
     }
@@ -85,9 +89,10 @@ export default function ShippingAddressModal({
         </div>
         <button
           type="button"
+          disabled={isBusy}
           onClick={onClose}
           aria-label="Close address form"
-          className="rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] cursor-pointer"
+          className="rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <X size={20} aria-hidden="true" />
         </button>
@@ -198,23 +203,21 @@ export default function ShippingAddressModal({
         <div className="pt-4 border-t border-[var(--border-light)] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3">
           <button
             type="button"
+            disabled={isBusy}
             onClick={onClose}
-            className="w-full sm:w-auto px-5 py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Cancel
           </button>
-          <button
+          <LoadingButton
             type="submit"
-            disabled={submitting}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer disabled:opacity-60"
+            loading={isBusy}
+            loadingText="Saving..."
+            icon={<Save size={15} />}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
           >
-            <Save size={15} />
-            {submitting
-              ? "Saving..."
-              : isEditing
-                ? "Save Changes"
-                : "Save Address"}
-          </button>
+            {isEditing ? "Save Changes" : "Save Address"}
+          </LoadingButton>
         </div>
       </form>
     </Dialog>

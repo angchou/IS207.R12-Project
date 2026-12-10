@@ -107,6 +107,7 @@ function ComboTableRow({
   blockers,
   onToggleStatus,
   onEdit,
+  isToggling = false,
 }) {
   const isOn = combo.status !== COMBO_STATUS.UNAVAILABLE;
 
@@ -149,6 +150,7 @@ function ComboTableRow({
         <StatusToggle
           isOn={isOn}
           itemName={combo.combo_name}
+          disabled={isToggling}
           onToggle={() => onToggleStatus(combo)}
         />
       </td>

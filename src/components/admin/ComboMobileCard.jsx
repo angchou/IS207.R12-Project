@@ -18,6 +18,7 @@ export default function ComboMobileCard({
   blockers,
   onToggleStatus,
   onEdit,
+  isToggling = false,
 }) {
   const isOn = combo.status !== COMBO_STATUS.UNAVAILABLE;
 
@@ -59,6 +60,7 @@ export default function ComboMobileCard({
         <StatusToggle
           isOn={isOn}
           itemName={combo.combo_name}
+          disabled={isToggling}
           onToggle={() => onToggleStatus(combo)}
         />
         <button

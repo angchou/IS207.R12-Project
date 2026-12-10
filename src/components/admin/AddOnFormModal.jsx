@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { X, Save, Plus, AlertCircle } from "lucide-react";
 import ImageInputField from "../common/ImageInputField";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 border border-[var(--border-divider)] bg-[var(--bg-main)] text-base sm:text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--btn-primary-default)]";
@@ -29,6 +31,7 @@ export default function AddOnFormModal({
   });
 
   const [error, setError] = useState("");
+  const { pending: submitting, run } = useSubmitLock();
 
   // Cập nhật từng trường trong form
   const handleChange = (field, value) => {
@@ -37,7 +40,7 @@ export default function AddOnFormModal({
   };
 
   // Kiểm tra dữ liệu hợp lệ trước khi lưu (tên unique, giá > 0)
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     const trimmedName = formData.addon_name.trim();
@@ -73,14 +76,16 @@ export default function AddOnFormModal({
       return;
     }
 
-    onSubmit({
-      addon_name: trimmedName,
-      category_id:
-        formData.category_id === "" ? null : Number(formData.category_id),
-      price: Math.round(priceValue * 100) / 100,
-      image: formData.image.trim(),
-      description: formData.description.trim(),
-    });
+    await run(() =>
+      onSubmit({
+        addon_name: trimmedName,
+        category_id:
+          formData.category_id === "" ? null : Number(formData.category_id),
+        price: Math.round(priceValue * 100) / 100,
+        image: formData.image.trim(),
+        description: formData.description.trim(),
+      }),
+    );
   };
 
   return (
@@ -205,18 +210,21 @@ export default function AddOnFormModal({
           <div className="px-5 sm:px-6 py-4 border-t border-[var(--border-light)] flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-3 shrink-0">
             <button
               type="button"
+              disabled={submitting}
               onClick={onClose}
-              className="w-full sm:w-auto px-5 py-3 sm:py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-5 py-3 sm:py-2.5 rounded-full text-xs font-bold uppercase text-[var(--text-secondary)] border-2 border-[var(--border-divider)] hover:border-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
-            <button
+            <LoadingButton
               type="submit"
+              loading={submitting}
+              loadingText={isEditing ? "Saving..." : "Creating..."}
+              icon={isEditing ? <Save size={15} /> : <Plus size={15} />}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 sm:py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
             >
-              {isEditing ? <Save size={15} /> : <Plus size={15} />}
               {isEditing ? "Save Changes" : "Create Add-on"}
-            </button>
+            </LoadingButton>
           </div>
         </form>
       </div>

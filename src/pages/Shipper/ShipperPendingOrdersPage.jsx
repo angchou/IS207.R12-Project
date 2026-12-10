@@ -16,6 +16,7 @@ import ShipperOrderCard from "../../components/shipper/ShipperOrderCard";
 import OrderStatusBadge from "../../components/shipper/OrderStatusBadge";
 import Pagination from "../../components/common/Pagination";
 import { useDebounce } from "../../hooks/useDebounce";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import {
   PAGE_SIZE_PRESETS,
   useResponsivePage,
@@ -32,7 +33,12 @@ export default function ShipperPendingOrdersPage() {
   const paymentMethods = useShipperOrderStore((state) => state.paymentMethods);
   const loading = useShipperOrderStore((state) => state.loading);
   const error = useShipperOrderStore((state) => state.error);
+  const submittingOrderId = useShipperOrderStore(
+    (state) => state.submittingOrderId,
+  );
   const acceptOrder = useShipperOrderStore((state) => state.acceptOrder);
+  const { isKeyPending: isAcceptingOrder, runKey: runAcceptOrder } =
+    useSubmitLock();
   const fetchPendingOrders = useShipperOrderStore(
     (state) => state.fetchPendingOrders,
   );
@@ -80,24 +86,26 @@ export default function ShipperPendingOrdersPage() {
 
   // Accept order atomically via POST /api/delivery/orders/:id/accept
   const handleAcceptOrder = async (order) => {
-    setActionError(null);
-    const result = await acceptOrder(order.order_id);
-    if (result.ok) {
-      setRecentlyAccepted({
-        order_id: order.order_id,
-        receiver_name: order.receiver_name,
-        total: Number(order.total) || 0,
-        delivery_id: activeShipper.account_id,
-        username: activeShipper.username,
-      });
-      if (pendingOrders.length <= 1 && page > 1) {
-        setPage((p) => Math.max(1, p - 1));
+    await runAcceptOrder(order.order_id, async () => {
+      setActionError(null);
+      const result = await acceptOrder(order.order_id);
+      if (result.ok) {
+        setRecentlyAccepted({
+          order_id: order.order_id,
+          receiver_name: order.receiver_name,
+          total: Number(order.total) || 0,
+          delivery_id: activeShipper.account_id,
+          username: activeShipper.username,
+        });
+        if (pendingOrders.length <= 1 && page > 1) {
+          setPage((p) => Math.max(1, p - 1));
+        } else {
+          setRefreshTick((t) => t + 1);
+        }
       } else {
-        setRefreshTick((t) => t + 1);
+        setActionError(result.message);
       }
-    } else {
-      setActionError(result.message);
-    }
+    });
   };
 
   return (
@@ -305,6 +313,10 @@ export default function ShipperPendingOrdersPage() {
                   key={order.order_id}
                   order={order}
                   mode="pending"
+                  isAccepting={
+                    submittingOrderId === order.order_id ||
+                    isAcceptingOrder(order.order_id)
+                  }
                   onAcceptOrder={handleAcceptOrder}
                   defaultExpandedItems={false}
                 />

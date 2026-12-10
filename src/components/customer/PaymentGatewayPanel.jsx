@@ -13,6 +13,8 @@ import {
 import { Link } from "react-router-dom";
 import { formatCurrency } from "../../utils/cart";
 import { useOrderStore } from "../../store/useOrderStore";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 function formatVnd(amount) {
   return `${new Intl.NumberFormat("vi-VN").format(Math.round(Number(amount) || 0))} ₫`;
@@ -75,8 +77,8 @@ export default function PaymentGatewayPanel({
   );
 
   const [copiedKey, setCopiedKey] = useState("");
-  const [confirmingDemo, setConfirmingDemo] = useState(false);
-  const [checkingStatus, setCheckingStatus] = useState(false);
+  const { pending: confirmingDemo, run: runDemoPay } = useSubmitLock();
+  const { pending: checkingStatus, run: runManualCheck } = useSubmitLock();
   const [error, setError] = useState("");
 
   const isZeroTest = Boolean(paymentSession?.is_zero_amount_test);
@@ -133,47 +135,45 @@ export default function PaymentGatewayPanel({
   };
 
   const handleDemoPay = async () => {
-    if (confirmingDemo || !order?.order_id) return;
-    setError("");
-    setConfirmingDemo(true);
-    try {
-      const res = await confirmDemoPayment(order.order_id);
-      if (res?.order) {
-        onPaymentConfirmed?.(res.order, res.paymentSession);
+    if (!order?.order_id) return;
+    await runDemoPay(async () => {
+      setError("");
+      try {
+        const res = await confirmDemoPayment(order.order_id);
+        if (res?.order) {
+          onPaymentConfirmed?.(res.order, res.paymentSession);
+        }
+      } catch (err) {
+        setError(
+          err?.response?.data?.message ||
+            "Unable to complete demo MoMo payment. Please try again.",
+        );
       }
-    } catch (err) {
-      setError(
-        err?.response?.data?.message ||
-          "Unable to complete demo MoMo payment. Please try again.",
-      );
-    } finally {
-      setConfirmingDemo(false);
-    }
+    });
   };
 
   const handleManualCheck = async () => {
-    if (checkingStatus || !order?.order_id) return;
-    setError("");
-    setCheckingStatus(true);
-    try {
-      const res = await refreshOrderPaymentStatus(order.order_id);
-      if (
-        res?.order &&
-        String(res.order.payment_status || "").toUpperCase() === "PAID"
-      ) {
-        onPaymentConfirmed?.(res.order, res.paymentSession);
-      } else {
+    if (!order?.order_id) return;
+    await runManualCheck(async () => {
+      setError("");
+      try {
+        const res = await refreshOrderPaymentStatus(order.order_id);
+        if (
+          res?.order &&
+          String(res.order.payment_status || "").toUpperCase() === "PAID"
+        ) {
+          onPaymentConfirmed?.(res.order, res.paymentSession);
+        } else {
+          setError(
+            "MoMo payment has not been detected yet. Wait a few seconds or use Demo Instant Pay.",
+          );
+        }
+      } catch (err) {
         setError(
-          "MoMo payment has not been detected yet. Wait a few seconds or use Demo Instant Pay.",
+          err?.response?.data?.message || "Could not verify MoMo payment status.",
         );
       }
-    } catch (err) {
-      setError(
-        err?.response?.data?.message || "Could not verify MoMo payment status.",
-      );
-    } finally {
-      setCheckingStatus(false);
-    }
+    });
   };
 
   return (
@@ -328,17 +328,17 @@ export default function PaymentGatewayPanel({
                   an instant <strong>MoMo Wallet</strong> confirmation and send
                   your receipt email immediately.
                 </p>
-                <button
+                <LoadingButton
                   type="button"
-                  disabled={confirmingDemo}
+                  loading={confirmingDemo}
+                  loadingText="Confirming Demo Payment..."
+                  disabled={checkingStatus}
+                  icon={<Zap size={15} />}
                   onClick={handleDemoPay}
                   className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-60 text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
                 >
-                  <Zap size={15} />
-                  {confirmingDemo
-                    ? "Confirming Demo Payment..."
-                    : `Demo: Pay Instantly${isZeroTest ? " (0 ₫)" : ""} — MoMo`}
-                </button>
+                  {`Demo: Pay Instantly${isZeroTest ? " (0 ₫)" : ""} — MoMo`}
+                </LoadingButton>
               </div>
             )}
 
@@ -346,9 +346,9 @@ export default function PaymentGatewayPanel({
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <button
                 type="button"
-                disabled={checkingStatus}
+                disabled={checkingStatus || confirmingDemo}
                 onClick={handleManualCheck}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] hover:border-[#A50064] hover:text-[#A50064] text-xs font-bold text-[var(--text-secondary)] transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--border-divider)] bg-[var(--bg-main)] hover:border-[#A50064] hover:text-[#A50064] text-xs font-bold text-[var(--text-secondary)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <RefreshCw
                   size={13}

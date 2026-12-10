@@ -21,6 +21,7 @@ import {
   useResponsivePageSize,
 } from "../../hooks/useResponsivePageSize";
 import { scrollToSectionTop } from "../../utils/scroll";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import {
   COMBO_STATUS,
   buildSizeIndex,
@@ -72,6 +73,8 @@ export default function AdminComboPage() {
   const [isComboModalOpen, setIsComboModalOpen] = useState(false);
   const [editingCombo, setEditingCombo] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const { isKeyPending: isTogglingCombo, runKey: runToggleCombo } =
+    useSubmitLock();
 
   // Hiển thị thông báo ngắn trong 3 giây
   const triggerToast = (text, type = "success") => {
@@ -197,21 +200,23 @@ export default function AdminComboPage() {
 
   // Mở bán / ngừng bán combo ngay trên bảng
   const handleToggleStatus = async (combo) => {
-    try {
-      await toggleComboStatus(combo.combo_id);
-      const nowAvailable =
-        normalizeStatus(combo.status) === COMBO_STATUS.UNAVAILABLE;
-      triggerToast(
-        nowAvailable
-          ? `"${combo.combo_name}" is now available to customers.`
-          : `"${combo.combo_name}" is now hidden from customers.`,
-      );
-    } catch (err) {
-      triggerToast(
-        err?.response?.data?.message || "Failed to update combo status.",
-        "error",
-      );
-    }
+    await runToggleCombo(combo.combo_id, async () => {
+      try {
+        await toggleComboStatus(combo.combo_id);
+        const nowAvailable =
+          normalizeStatus(combo.status) === COMBO_STATUS.UNAVAILABLE;
+        triggerToast(
+          nowAvailable
+            ? `"${combo.combo_name}" is now available to customers.`
+            : `"${combo.combo_name}" is now hidden from customers.`,
+        );
+      } catch (err) {
+        triggerToast(
+          err?.response?.data?.message || "Failed to update combo status.",
+          "error",
+        );
+      }
+    });
   };
 
   const emptyMessage =
@@ -356,6 +361,7 @@ export default function AdminComboPage() {
                       combo={combo}
                       items={comboInfo[combo.combo_id]?.items || []}
                       blockers={comboInfo[combo.combo_id]?.blockers || []}
+                      isToggling={isTogglingCombo(combo.combo_id)}
                       onToggleStatus={handleToggleStatus}
                       onEdit={openEditModal}
                     />
@@ -383,6 +389,7 @@ export default function AdminComboPage() {
                   combo={combo}
                   items={comboInfo[combo.combo_id]?.items || []}
                   blockers={comboInfo[combo.combo_id]?.blockers || []}
+                  isToggling={isTogglingCombo(combo.combo_id)}
                   onToggleStatus={handleToggleStatus}
                   onEdit={openEditModal}
                 />

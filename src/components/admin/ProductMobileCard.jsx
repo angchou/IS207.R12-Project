@@ -18,6 +18,7 @@ export default function ProductMobileCard({
   addonNames,
   onToggleStatus,
   onEdit,
+  isToggling = false,
 }) {
   const isAvailable = product.status !== PRODUCT_STATUS.UNAVAILABLE;
 
@@ -59,6 +60,7 @@ export default function ProductMobileCard({
         <StatusToggle
           isOn={isAvailable}
           itemName={product.product_name}
+          disabled={isToggling}
           onToggle={() => onToggleStatus(product)}
         />
         <button

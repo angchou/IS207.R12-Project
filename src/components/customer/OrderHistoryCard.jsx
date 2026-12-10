@@ -1,6 +1,7 @@
 import { ChevronDown, CreditCard, Star } from "lucide-react";
 import CartItem from "./CartItem";
 import DeliveryProgress from "../common/DeliveryProgress";
+import LoadingButton from "../common/LoadingButton";
 import { formatCurrency, getCartItemCount } from "../../utils/cart";
 import { formatOrderDate, getLatestStatus, ORDER_STATUS } from "../../utils/orderHistory";
 
@@ -39,6 +40,7 @@ export default function OrderHistoryCard({
   order,
   onRequestCancel,
   onPayOnline,
+  loadingPayment = false,
 }) {
   const status = getLatestStatus(order);
   const placedAt = order.created_at || order.status_history?.[0]?.created_at;
@@ -120,14 +122,17 @@ export default function OrderHistoryCard({
           {(canPayOnline || canCancel) && (
             <div className="flex flex-wrap items-center gap-2">
               {canPayOnline && (
-                <button
+                <LoadingButton
                   type="button"
+                  loading={loadingPayment}
+                  loadingText="Opening..."
+                  spinnerSize={13}
+                  icon={<CreditCard size={13} />}
                   onClick={() => onPayOnline(order)}
                   className="inline-flex items-center gap-1.5 rounded-full bg-[var(--btn-primary-default)] px-4 py-2 text-xs font-black uppercase tracking-wide text-[var(--text-inverse)] hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
                 >
-                  <CreditCard size={13} />
                   Pay Now
-                </button>
+                </LoadingButton>
               )}
               {canCancel && (
                 <button

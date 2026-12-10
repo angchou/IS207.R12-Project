@@ -1,7 +1,12 @@
 import { Minus, Plus } from "lucide-react";
 
 // Bộ chọn dùng chung: dữ liệu số lượng do trang/giỏ hàng truyền vào quản lý.
-export default function QuantitySelector({ quantity, onChange, itemName }) {
+export default function QuantitySelector({
+  quantity,
+  onChange,
+  itemName,
+  disabled = false,
+}) {
   const buttonClassName =
     "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--btn-primary-default)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:text-[var(--text-muted)] disabled:opacity-50 disabled:hover:bg-[var(--bg-surface)]";
 
@@ -15,7 +20,7 @@ export default function QuantitySelector({ quantity, onChange, itemName }) {
       <button
         type="button"
         aria-label={`Decrease quantity of ${itemName}`}
-        disabled={quantity <= 1}
+        disabled={disabled || quantity <= 1}
         onClick={() => onChange(quantity - 1)}
         className={buttonClassName}
       >
@@ -33,6 +38,7 @@ export default function QuantitySelector({ quantity, onChange, itemName }) {
 
       <button
         type="button"
+        disabled={disabled}
         aria-label={`Increase quantity of ${itemName}`}
         onClick={() => onChange(quantity + 1)}
         className={buttonClassName}

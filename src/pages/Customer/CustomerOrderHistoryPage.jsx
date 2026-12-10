@@ -7,6 +7,8 @@ import OrderHistoryCard from "../../components/customer/OrderHistoryCard";
 import PaymentGatewayPanel from "../../components/customer/PaymentGatewayPanel";
 import TopHeader from "../../components/common/TopHeader";
 import Pagination from "../../components/common/Pagination";
+import LoadingButton from "../../components/common/LoadingButton";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import {
   PAGE_SIZE_PRESETS,
   useResponsivePage,
@@ -32,9 +34,10 @@ export default function CustomerOrderHistoryPage() {
     PAGE_SIZE_PRESETS.ORDER_LIST,
   );
   const [cancelOrderId, setCancelOrderId] = useState(null);
-  const [cancelling, setCancelling] = useState(false);
+  const { pending: cancelling, run: runCancelOrder } = useSubmitLock();
   const [activePaymentModal, setActivePaymentModal] = useState(null);
-  const [loadingPaymentModal, setLoadingPaymentModal] = useState(false);
+  const { isKeyPending: isLoadingPayment, runKey: runLoadPayment } =
+    useSubmitLock();
   const [feedback, setFeedback] = useState(null);
   const feedbackRef = useRef(null);
   const listTopRef = useRef(null);
@@ -57,62 +60,61 @@ export default function CustomerOrderHistoryPage() {
   };
 
   const handleOpenPayModal = async (order) => {
-    if (loadingPaymentModal) return;
-    setFeedback(null);
-    setLoadingPaymentModal(true);
-    try {
-      const { order: freshOrder, paymentSession } =
-        await refreshOrderPaymentStatus(order.order_id);
-      if (
-        freshOrder &&
-        String(freshOrder.payment_status || "").toUpperCase() === "PAID"
-      ) {
+    await runLoadPayment(order.order_id, async () => {
+      setFeedback(null);
+      try {
+        const { order: freshOrder, paymentSession } =
+          await refreshOrderPaymentStatus(order.order_id);
+        if (
+          freshOrder &&
+          String(freshOrder.payment_status || "").toUpperCase() === "PAID"
+        ) {
+          setFeedback({
+            success: true,
+            message: `Order #${freshOrder.order_id} is already paid!`,
+          });
+        } else if (paymentSession) {
+          setActivePaymentModal({
+            order: freshOrder || order,
+            session: paymentSession,
+          });
+        }
+      } catch (err) {
         setFeedback({
-          success: true,
-          message: `Order #${freshOrder.order_id} is already paid!`,
-        });
-      } else if (paymentSession) {
-        setActivePaymentModal({
-          order: freshOrder || order,
-          session: paymentSession,
+          success: false,
+          message:
+            err.response?.data?.message ||
+            "Unable to load payment QR right now. Please try again.",
         });
       }
-    } catch (err) {
-      setFeedback({
-        success: false,
-        message:
-          err.response?.data?.message ||
-          "Unable to load payment QR right now. Please try again.",
-      });
-    } finally {
-      setLoadingPaymentModal(false);
-    }
+    });
   };
 
   const confirmCancel = async (event) => {
     event.preventDefault();
-    if (cancelling || cancelOrderId === null) return;
+    if (cancelOrderId === null) return;
 
     const form = new FormData(event.currentTarget);
     const reason = String(form.get("cancel_reason") ?? "");
 
-    setCancelling(true);
-    try {
-      await cancelOrder(cancelOrderId, reason);
-      setFeedback({
-        success: true,
-        message: `Order #${cancelOrderId} was cancelled. A confirmation email has been sent to your inbox.`,
-      });
-    } catch (err) {
-      setFeedback({
-        success: false,
-        message:
-          err.response?.data?.message || "Only pending orders can be cancelled.",
-      });
-    } finally {
-      setCancelling(false);
-      setCancelOrderId(null);
-    }
+    await runCancelOrder(async () => {
+      try {
+        await cancelOrder(cancelOrderId, reason);
+        setFeedback({
+          success: true,
+          message: `Order #${cancelOrderId} was cancelled. A confirmation email has been sent to your inbox.`,
+        });
+      } catch (err) {
+        setFeedback({
+          success: false,
+          message:
+            err.response?.data?.message ||
+            "Only pending orders can be cancelled.",
+        });
+      } finally {
+        setCancelOrderId(null);
+      }
+    });
   };
 
   return (
@@ -197,6 +199,7 @@ export default function CustomerOrderHistoryPage() {
                     <li key={order.order_id}>
                       <OrderHistoryCard
                         order={order}
+                        loadingPayment={isLoadingPayment(order.order_id)}
                         onRequestCancel={requestCancel}
                         onPayOnline={handleOpenPayModal}
                       />
@@ -294,17 +297,18 @@ export default function CustomerOrderHistoryPage() {
                 type="button"
                 disabled={cancelling}
                 onClick={() => setCancelOrderId(null)}
-                className="rounded-full border border-[var(--border-divider)] px-4 py-3 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+                className="rounded-full border border-[var(--border-divider)] px-4 py-3 text-xs font-bold text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Keep order
               </button>
-              <button
+              <LoadingButton
                 type="submit"
-                disabled={cancelling}
-                className="rounded-full bg-[var(--btn-primary-default)] px-4 py-3 text-xs font-black text-[var(--text-inverse)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+                loading={cancelling}
+                loadingText="Cancelling..."
+                className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--btn-primary-default)] px-4 py-3 text-xs font-black text-[var(--text-inverse)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
               >
-                {cancelling ? "Cancelling..." : "Confirm cancellation"}
-              </button>
+                Confirm cancellation
+              </LoadingButton>
             </div>
           </form>
         </Dialog>

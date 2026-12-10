@@ -28,6 +28,8 @@ import BannerEditorForm from "../../components/admin/BannerEditorForm";
 import BannerPreviewModal, {
   BannerLivePreview,
 } from "../../components/admin/BannerPreviewModal";
+import LoadingButton from "../../components/common/LoadingButton";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 
 const DEFAULT_DRAFT = {
   banner_id: null,
@@ -85,8 +87,11 @@ export default function AdminSettingPage() {
   const [selectedBannerId, setSelectedBannerId] = useState(null);
   const [draft, setDraft] = useState(DEFAULT_DRAFT);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
+  const { pending: saving, run: runSaveBanner } = useSubmitLock();
+  const { pending: creatingBanner, run: runCreateBanner } = useSubmitLock();
+  const { isKeyPending: isBannerBusy, runKey: runBannerAction } =
+    useSubmitLock();
 
   const [catalogTab, setCatalogTab] = useState("ALL");
   const [selectedCategoryId, setSelectedCategoryId] = useState(0);
@@ -281,90 +286,93 @@ export default function AdminSettingPage() {
   });
 
   const handleSaveBanner = async (setAsActive = false) => {
-    if (!draft.banner_id || saving) return;
-    setSaving(true);
-    try {
-      const payload = buildPayload(draft, setAsActive);
-      const res = await updateAdminBannerApi(draft.banner_id, payload);
-      const saved = res?.data;
-      if (saved) {
-        setBanners((prev) =>
-          prev.map((item) => {
-            if (item.banner_id === saved.banner_id) return saved;
-            return saved.is_active ? { ...item, is_active: false } : item;
-          }),
+    if (!draft.banner_id) return;
+    await runSaveBanner(async () => {
+      try {
+        const payload = buildPayload(draft, setAsActive);
+        const res = await updateAdminBannerApi(draft.banner_id, payload);
+        const saved = res?.data;
+        if (saved) {
+          setBanners((prev) =>
+            prev.map((item) => {
+              if (item.banner_id === saved.banner_id) return saved;
+              return saved.is_active ? { ...item, is_active: false } : item;
+            }),
+          );
+          setDraft({ ...saved });
+          invalidateCatalog();
+        }
+        triggerToast(
+          res?.message ||
+            (setAsActive
+              ? `Saved and published "${draft.banner_title}" to the Customer Homepage!`
+              : `Saved changes to "${draft.banner_title}".`),
         );
-        setDraft({ ...saved });
-        invalidateCatalog();
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to save banner campaign."),
+          "error",
+        );
       }
-      triggerToast(
-        res?.message ||
-          (setAsActive
-            ? `Saved and published "${draft.banner_title}" to the Customer Homepage!`
-            : `Saved changes to "${draft.banner_title}".`),
-      );
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to save banner campaign."),
-        "error",
-      );
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   const handleActivateBannerId = async (bannerId) => {
-    try {
-      const res = await activateAdminBannerApi(bannerId);
-      const activated = res?.data;
-      if (activated) {
-        setBanners((prev) =>
-          prev.map((b) =>
-            b.banner_id === activated.banner_id
-              ? activated
-              : { ...b, is_active: false },
-          ),
+    await runBannerAction(`activate:${bannerId}`, async () => {
+      try {
+        const res = await activateAdminBannerApi(bannerId);
+        const activated = res?.data;
+        if (activated) {
+          setBanners((prev) =>
+            prev.map((b) =>
+              b.banner_id === activated.banner_id
+                ? activated
+                : { ...b, is_active: false },
+            ),
+          );
+          setSelectedBannerId(activated.banner_id);
+          setDraft({ ...activated });
+          invalidateCatalog();
+        }
+        triggerToast(res?.message || "Banner is now live on the Homepage!");
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to activate banner."),
+          "error",
         );
-        setSelectedBannerId(activated.banner_id);
-        setDraft({ ...activated });
-        invalidateCatalog();
       }
-      triggerToast(res?.message || "Banner is now live on the Homepage!");
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to activate banner."),
-        "error",
-      );
-    }
+    });
   };
 
   const handleAddNewBanner = async () => {
-    const base = banners[0] || DEFAULT_DRAFT;
-    const nextNum = banners.length + 1;
-    try {
-      const res = await createAdminBannerApi(
-        buildPayload(
-          {
-            ...base,
-            banner_title: `New Banner Campaign #${nextNum}`,
-            is_active: false,
-          },
-          false,
-        ),
-      );
-      const created = res?.data;
-      if (created) {
-        setBanners((prev) => [...prev, created]);
-        setSelectedBannerId(created.banner_id);
-        setDraft({ ...created });
+    await runCreateBanner(async () => {
+      const base = banners[0] || DEFAULT_DRAFT;
+      const nextNum = banners.length + 1;
+      try {
+        const res = await createAdminBannerApi(
+          buildPayload(
+            {
+              ...base,
+              banner_title: `New Banner Campaign #${nextNum}`,
+              is_active: false,
+            },
+            false,
+          ),
+        );
+        const created = res?.data;
+        if (created) {
+          setBanners((prev) => [...prev, created]);
+          setSelectedBannerId(created.banner_id);
+          setDraft({ ...created });
+        }
+        triggerToast(res?.message || `Created "New Banner Campaign #${nextNum}".`);
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to create banner campaign."),
+          "error",
+        );
       }
-      triggerToast(res?.message || `Created "New Banner Campaign #${nextNum}".`);
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to create banner campaign."),
-        "error",
-      );
-    }
+    });
   };
 
   const handleDeleteBanner = async (bannerId) => {
@@ -373,29 +381,31 @@ export default function AdminSettingPage() {
       return;
     }
 
-    try {
-      const res = await deleteAdminBannerApi(bannerId);
-      const activeId = res?.data?.active_banner_id;
-      const remaining = banners
-        .filter((b) => b.banner_id !== bannerId)
-        .map((b) =>
-          activeId ? { ...b, is_active: b.banner_id === activeId } : b,
+    await runBannerAction(`delete:${bannerId}`, async () => {
+      try {
+        const res = await deleteAdminBannerApi(bannerId);
+        const activeId = res?.data?.active_banner_id;
+        const remaining = banners
+          .filter((b) => b.banner_id !== bannerId)
+          .map((b) =>
+            activeId ? { ...b, is_active: b.banner_id === activeId } : b,
+          );
+        setBanners(remaining);
+        if (selectedBannerId === bannerId && remaining.length > 0) {
+          const nextSelected =
+            remaining.find((b) => b.is_active) || remaining[0];
+          setSelectedBannerId(nextSelected.banner_id);
+          setDraft({ ...nextSelected });
+        }
+        invalidateCatalog();
+        triggerToast(res?.message || "Banner campaign deleted.");
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to delete banner campaign."),
+          "error",
         );
-      setBanners(remaining);
-      if (selectedBannerId === bannerId && remaining.length > 0) {
-        const nextSelected =
-          remaining.find((b) => b.is_active) || remaining[0];
-        setSelectedBannerId(nextSelected.banner_id);
-        setDraft({ ...nextSelected });
       }
-      invalidateCatalog();
-      triggerToast(res?.message || "Banner campaign deleted.");
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to delete banner campaign."),
-        "error",
-      );
-    }
+    });
   };
 
   const filteredCombos = useMemo(() => {
@@ -474,15 +484,18 @@ export default function AdminSettingPage() {
               <Eye size={16} /> Fullscreen Preview
             </button>
 
-            <button
+            <LoadingButton
               type="button"
-              disabled={saving || uploadingImage}
+              loading={saving}
+              loadingText="Saving..."
+              disabled={uploadingImage}
+              spinnerSize={16}
+              icon={<Save size={16} />}
               onClick={() => handleSaveBanner(true)}
               className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase tracking-wider bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] shadow-[var(--shadow-md)] transition-all cursor-pointer disabled:opacity-60"
             >
-              <Save size={16} />{" "}
-              {saving ? "Saving..." : "Save & Apply to Homepage"}
-            </button>
+              Save & Apply to Homepage
+            </LoadingButton>
           </div>
         </div>
 
@@ -496,13 +509,16 @@ export default function AdminSettingPage() {
               />
               Banner Campaigns ({banners.length})
             </h2>
-            <button
+            <LoadingButton
               type="button"
+              loading={creatingBanner}
+              loadingText="Creating..."
+              icon={<Plus size={15} />}
               onClick={handleAddNewBanner}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-bold uppercase bg-[var(--bg-surface)] text-[var(--btn-primary-default)] border-2 border-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-default)] hover:text-[var(--text-inverse)] transition-all cursor-pointer"
             >
-              <Plus size={15} /> New Campaign
-            </button>
+              New Campaign
+            </LoadingButton>
           </div>
 
           {loading && banners.length === 0 ? (
@@ -522,6 +538,8 @@ export default function AdminSettingPage() {
                   key={item.banner_id}
                   banner={item}
                   isSelected={item.banner_id === selectedBannerId}
+                  activating={isBannerBusy(`activate:${item.banner_id}`)}
+                  deleting={isBannerBusy(`delete:${item.banner_id}`)}
                   onSelect={handleSelectBanner}
                   onActivate={handleActivateBannerId}
                   onDelete={handleDeleteBanner}

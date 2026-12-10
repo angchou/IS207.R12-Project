@@ -88,6 +88,7 @@ export const useCartStore = create((set, get) => ({
   nextDetailId: initialGuest.nextDetailId,
   loading: false,
   error: null,
+  pendingItemIds: {},
 
   fetchCart: async () => {
     if (!isCustomerAuthenticated()) {
@@ -283,7 +284,13 @@ export const useCartStore = create((set, get) => ({
   updateQuantity: async (cartDetailId, quantity) => {
     if (!Number.isSafeInteger(quantity) || quantity < 1) return false;
 
+    const itemKey = String(cartDetailId);
     if (isCustomerAuthenticated()) {
+      if (get().pendingItemIds[itemKey]) return false;
+      set((state) => ({
+        pendingItemIds: { ...state.pendingItemIds, [itemKey]: true },
+        error: null,
+      }));
       try {
         const response = await updateCartItemApi(cartDetailId, { quantity });
         set({ cart: response?.data?.items ?? [], error: null });
@@ -291,6 +298,12 @@ export const useCartStore = create((set, get) => ({
       } catch (err) {
         set({ error: err.response?.data?.message || "Failed to update quantity." });
         return false;
+      } finally {
+        set((state) => {
+          const nextPending = { ...state.pendingItemIds };
+          delete nextPending[itemKey];
+          return { pendingItemIds: nextPending };
+        });
       }
     }
 
@@ -307,14 +320,20 @@ export const useCartStore = create((set, get) => ({
   updateItem: async (cartDetailId, { quantity, addons }) => {
     if (!Number.isSafeInteger(quantity) || quantity < 1) return false;
 
-    const { cart } = get();
+    const { cart, pendingItemIds } = get();
     const item = cart.find((row) => row.cart_detail_id === cartDetailId);
     if (!item) return false;
 
+    const itemKey = String(cartDetailId);
     const isProduct = item.type === "product";
     const updatedAddons = isProduct ? normalizeAddons(addons) : (item.addons ?? []);
 
     if (isCustomerAuthenticated()) {
+      if (pendingItemIds[itemKey]) return false;
+      set((state) => ({
+        pendingItemIds: { ...state.pendingItemIds, [itemKey]: true },
+        error: null,
+      }));
       try {
         const payload = isProduct
           ? { quantity, addon_ids: updatedAddons.map((a) => a.addon_id) }
@@ -325,6 +344,12 @@ export const useCartStore = create((set, get) => ({
       } catch (err) {
         set({ error: err.response?.data?.message || "Failed to update item." });
         return false;
+      } finally {
+        set((state) => {
+          const nextPending = { ...state.pendingItemIds };
+          delete nextPending[itemKey];
+          return { pendingItemIds: nextPending };
+        });
       }
     }
 
@@ -351,7 +376,13 @@ export const useCartStore = create((set, get) => ({
   },
 
   removeItem: async (cartDetailId) => {
+    const itemKey = String(cartDetailId);
     if (isCustomerAuthenticated()) {
+      if (get().pendingItemIds[itemKey]) return false;
+      set((state) => ({
+        pendingItemIds: { ...state.pendingItemIds, [itemKey]: true },
+        error: null,
+      }));
       try {
         const response = await removeCartItemApi(cartDetailId);
         set({ cart: response?.data?.items ?? [], error: null });
@@ -359,6 +390,12 @@ export const useCartStore = create((set, get) => ({
       } catch (err) {
         set({ error: err.response?.data?.message || "Failed to remove item." });
         return false;
+      } finally {
+        set((state) => {
+          const nextPending = { ...state.pendingItemIds };
+          delete nextPending[itemKey];
+          return { pendingItemIds: nextPending };
+        });
       }
     }
 
@@ -381,6 +418,6 @@ export const useCartStore = create((set, get) => ({
       }
     }
     clearGuestCartStorage();
-    set({ cart: [], error: null });
+    set({ cart: [], error: null, pendingItemIds: {} });
   },
 }));

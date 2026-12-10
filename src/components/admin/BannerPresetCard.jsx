@@ -1,4 +1,5 @@
-import { Check, Trash2 } from "lucide-react";
+import { Check, Trash2, Loader2 } from "lucide-react";
+import LoadingButton from "../common/LoadingButton";
 
 export default function BannerPresetCard({
   banner,
@@ -6,6 +7,8 @@ export default function BannerPresetCard({
   onSelect,
   onActivate,
   onDelete,
+  activating = false,
+  deleting = false,
 }) {
   const price = Number(banner.price) || 0;
   const originalPrice = Number(banner.original_price) || 0;
@@ -64,21 +67,30 @@ export default function BannerPresetCard({
           onClick={(e) => e.stopPropagation()}
         >
           {!banner.is_active && (
-            <button
+            <LoadingButton
               type="button"
+              loading={activating}
+              loadingText="Activating..."
+              disabled={deleting}
+              spinnerSize={12}
               onClick={() => onActivate(banner.banner_id)}
-              className="px-3 py-1 rounded-full font-bold text-[11px] uppercase bg-[var(--btn-accent-default)] hover:bg-[var(--btn-accent-hover)] text-[var(--text-inverse)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-3 py-1 rounded-full font-bold text-[11px] uppercase bg-[var(--btn-accent-default)] hover:bg-[var(--btn-accent-hover)] text-[var(--text-inverse)] transition-colors cursor-pointer"
             >
               Set Active
-            </button>
+            </LoadingButton>
           )}
           <button
             type="button"
+            disabled={activating || deleting}
             onClick={() => onDelete(banner.banner_id)}
-            className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-badge-discount)] transition-colors cursor-pointer"
+            className="p-1.5 rounded-full text-[var(--text-muted)] hover:text-[var(--status-error)] hover:bg-[var(--bg-badge-discount)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
             title="Delete Campaign"
           >
-            <Trash2 size={15} />
+            {deleting ? (
+              <Loader2 size={15} className="animate-spin text-[var(--status-error)]" />
+            ) : (
+              <Trash2 size={15} />
+            )}
           </button>
         </div>
       </div>

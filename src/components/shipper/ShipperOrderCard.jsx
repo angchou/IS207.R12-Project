@@ -17,6 +17,7 @@ import {
 import OrderStatusBadge from "./OrderStatusBadge";
 import OrderProgressStepper from "./OrderProgressStepper";
 import OrderItemsList from "./OrderItemsList";
+import LoadingButton from "../common/LoadingButton";
 
 function ShipperOrderCard({
   order,
@@ -24,6 +25,7 @@ function ShipperOrderCard({
   onAcceptOrder,
   onSelectOrder,
   defaultExpandedItems = false,
+  isAccepting = false,
 }) {
   const [showItems, setShowItems] = useState(defaultExpandedItems);
 
@@ -180,17 +182,20 @@ function ShipperOrderCard({
         </div>
 
         {mode === "pending" ? (
-          <button
+          <LoadingButton
             type="button"
+            loading={isAccepting}
+            loadingText="Accepting..."
+            spinnerSize={15}
+            icon={<CheckCircle2 size={15} />}
             onClick={(e) => {
               e.stopPropagation();
               onAcceptOrder && onAcceptOrder(order);
             }}
             className="px-5 py-2.5 rounded-full bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider transition-all shadow-[var(--shadow-sm)] inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
-            <CheckCircle2 size={15} />
             Accept Order
-          </button>
+          </LoadingButton>
         ) : order.current_status === "COMPLETED" ||
           order.current_status === "CANCELLED" ? (
           <button

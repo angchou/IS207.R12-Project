@@ -19,6 +19,8 @@ import CheckoutField from "../../components/customer/CheckoutField";
 import CheckoutSection from "../../components/customer/CheckoutSection";
 import PaymentGatewayPanel from "../../components/customer/PaymentGatewayPanel";
 import TopHeader from "../../components/common/TopHeader";
+import LoadingButton from "../../components/common/LoadingButton";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import { fetchShippingInfosApi } from "../../api/customerApi";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
@@ -71,7 +73,7 @@ export default function CustomerCheckoutPage() {
   const [selectedPaymentId, setSelectedPaymentId] = useState(null);
   const [usedPointInput, setUsedPointInput] = useState(0);
   const [saveShippingInfo, setSaveShippingInfo] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
+  const { pending: submitting, run: runSubmitOrder } = useSubmitLock();
   const [pendingPayment, setPendingPayment] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [formError, setFormError] = useState("");
@@ -138,7 +140,6 @@ export default function CustomerCheckoutPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (submitting) return;
 
     const currentCart = useCartStore.getState().cart;
     if (currentCart.length === 0) return;
@@ -167,26 +168,25 @@ export default function CustomerCheckoutPage() {
       payload.save_shipping_info = saveShippingInfo;
     }
 
-    setFormError("");
-    setSubmitting(true);
-    try {
-      const { order: createdOrder, paymentSession } = await placeOrder(payload);
-      if (paymentSession && String(createdOrder.payment_status || "").toUpperCase() !== "PAID") {
-        setPendingPayment({ order: createdOrder, session: paymentSession });
-      } else {
-        setReceipt(createdOrder);
+    await runSubmitOrder(async () => {
+      setFormError("");
+      try {
+        const { order: createdOrder, paymentSession } = await placeOrder(payload);
+        if (paymentSession && String(createdOrder.payment_status || "").toUpperCase() !== "PAID") {
+          setPendingPayment({ order: createdOrder, session: paymentSession });
+        } else {
+          setReceipt(createdOrder);
+        }
+      } catch (error) {
+        const apiErrors = error.response?.data?.errors;
+        const firstError = apiErrors ? Object.values(apiErrors).flat()[0] : null;
+        setFormError(
+          firstError ||
+            error.response?.data?.message ||
+            "Could not place order. Please review your details and try again.",
+        );
       }
-    } catch (error) {
-      const apiErrors = error.response?.data?.errors;
-      const firstError = apiErrors ? Object.values(apiErrors).flat()[0] : null;
-      setFormError(
-        firstError ||
-          error.response?.data?.message ||
-          "Could not place order. Please review your details and try again.",
-      );
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   return (
@@ -619,15 +619,17 @@ export default function CustomerCheckoutPage() {
               )}
 
               {!activeOrder && (
-                <button
+                <LoadingButton
                   type="submit"
                   form="customer-checkout"
-                  disabled={submitting}
+                  loading={submitting}
+                  loadingText="Processing order..."
+                  spinnerSize={16}
                   className={`${actionStyle} mt-6 w-full cursor-pointer`}
                 >
-                  {submitting ? "Processing order..." : activePaymentMeta.submitLabel}{" "}
+                  {activePaymentMeta.submitLabel}{" "}
                   <ArrowRight size={16} aria-hidden="true" />
-                </button>
+                </LoadingButton>
               )}
             </CheckoutSection>
           </div>

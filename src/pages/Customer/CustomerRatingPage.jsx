@@ -10,6 +10,8 @@ import {
   useResponsivePage,
 } from "../../hooks/useResponsivePageSize";
 import { scrollToSectionTop } from "../../utils/scroll";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../../components/common/LoadingButton";
 
 const RATING_FILTER_TABS = [
   { key: "ALL", label: "All Completed" },
@@ -32,7 +34,8 @@ export default function CustomerRatingPage() {
   );
   const [selectedStarsMap, setSelectedStarsMap] = useState({});
   const [hoveredStarsMap, setHoveredStarsMap] = useState({});
-  const [submittingOrderId, setSubmittingOrderId] = useState(null);
+  const { isKeyPending: isSubmittingOrder, runKey: runSubmitRating } =
+    useSubmitLock();
   const [lastRatedOrderId, setLastRatedOrderId] = useState(null);
   const [submitError, setSubmitError] = useState("");
   const listTopRef = useRef(null);
@@ -81,20 +84,20 @@ export default function CustomerRatingPage() {
 
   const handleSubmitRating = async (orderId) => {
     const score = selectedStarsMap[orderId];
-    if (!score || score < 1 || score > 5 || submittingOrderId !== null) return;
+    if (!score || score < 1 || score > 5) return;
 
-    setSubmitError("");
-    setSubmittingOrderId(orderId);
-    try {
-      await rateOrder(orderId, score);
-      setLastRatedOrderId(orderId);
-    } catch (err) {
-      setSubmitError(
-        err.response?.data?.message || "Could not submit your rating. Please try again.",
-      );
-    } finally {
-      setSubmittingOrderId(null);
-    }
+    await runSubmitRating(orderId, async () => {
+      setSubmitError("");
+      try {
+        await rateOrder(orderId, score);
+        setLastRatedOrderId(orderId);
+      } catch (err) {
+        setSubmitError(
+          err.response?.data?.message ||
+            "Could not submit your rating. Please try again.",
+        );
+      }
+    });
   };
 
   return (
@@ -236,7 +239,7 @@ export default function CustomerRatingPage() {
                   const activeDisplayStar = isAlreadyRated
                     ? Number(order.rating)
                     : hoveredStar || selectedStar;
-                  const isSubmitting = submittingOrderId === order.order_id;
+                  const isSubmitting = isSubmittingOrder(order.order_id);
 
                   return (
                     <div
@@ -330,22 +333,23 @@ export default function CustomerRatingPage() {
                             Rated ({order.rating}/5)
                           </span>
                         ) : (
-                          <button
+                          <LoadingButton
                             type="button"
-                            disabled={!selectedStar || isSubmitting}
+                            loading={isSubmitting}
+                            loadingText="Saving..."
+                            disabled={!selectedStar}
+                            spinnerSize={14}
                             onClick={() => handleSubmitRating(order.order_id)}
-                            className={`px-5 py-2 rounded-full font-black text-xs uppercase tracking-wider transition-all ${
+                            className={`inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-full font-black text-xs uppercase tracking-wider transition-all ${
                               selectedStar && !isSubmitting
                                 ? "bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] cursor-pointer"
                                 : "bg-[var(--btn-primary-disabled)] text-[var(--text-inverse)] cursor-not-allowed"
                             }`}
                           >
-                            {isSubmitting
-                              ? "Saving..."
-                              : selectedStar
-                                ? `Submit (${selectedStar}/5)`
-                                : "Select 1-5 Stars"}
-                          </button>
+                            {selectedStar
+                              ? `Submit (${selectedStar}/5)`
+                              : "Select 1-5 Stars"}
+                          </LoadingButton>
                         )}
                       </div>
                     </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   X,
   ShoppingBag,
@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import Dialog from "../common/Dialog";
 import { formatCurrency } from "../../utils/cart";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 const TAG_BADGE = {
   spicy: {
@@ -36,7 +38,7 @@ export default function ComboDetailModal({
   onClose,
   onAddCombo,
 }) {
-  const [submitting, setSubmitting] = useState(false);
+  const { pending: submitting, run } = useSubmitLock();
 
   // Group duplicate combo_details rows (same product_size_id) into quantities
   const groupedItems = useMemo(() => {
@@ -68,14 +70,11 @@ export default function ComboDetailModal({
   const rating = Number(combo?.rating || 0);
 
   const handleAdd = async () => {
-    if (!isOrderable || submitting || !onAddCombo) return;
-    setSubmitting(true);
-    try {
+    if (!isOrderable || !onAddCombo) return;
+    await run(async () => {
       await onAddCombo(combo);
       onClose();
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   return (
@@ -263,15 +262,17 @@ export default function ComboDetailModal({
         </div>
 
         {isOrderable ? (
-          <button
+          <LoadingButton
             type="button"
-            disabled={submitting}
+            loading={submitting}
+            loadingText="Adding..."
+            spinnerSize={16}
+            icon={<ShoppingBag size={16} aria-hidden="true" />}
             onClick={handleAdd}
             className="flex items-center gap-2 rounded-full bg-[var(--btn-primary-default)] px-6 py-3 text-xs font-bold uppercase text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:bg-[var(--btn-primary-disabled)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] cursor-pointer"
           >
-            <ShoppingBag size={16} aria-hidden="true" />
-            {submitting ? "Adding..." : "Add Combo to Cart"}
-          </button>
+            Add Combo to Cart
+          </LoadingButton>
         ) : (
           <button
             type="button"

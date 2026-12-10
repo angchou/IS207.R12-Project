@@ -6,6 +6,8 @@ import { formatCurrency, getItemTotal } from "../../utils/cart";
 import AddonSelector from "./AddonSelector";
 import Dialog from "../common/Dialog";
 import QuantitySelector from "../common/QuantitySelector";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 export default function EditCartItemDialog({ item, onClose }) {
   const titleId = useId();
@@ -14,7 +16,7 @@ export default function EditCartItemDialog({ item, onClose }) {
 
   const [quantity, setQuantity] = useState(item.quantity);
   const [selectedAddons, setSelectedAddons] = useState(item.addons || []);
-  const [saving, setSaving] = useState(false);
+  const { pending: saving, run } = useSubmitLock();
   const [error, setError] = useState("");
 
   const total = getItemTotal({ ...item, quantity, addons: selectedAddons });
@@ -34,10 +36,8 @@ export default function EditCartItemDialog({ item, onClose }) {
   }
 
   const handleSave = async () => {
-    if (saving) return;
-    setSaving(true);
-    setError("");
-    try {
+    await run(async () => {
+      setError("");
       const saved = await updateItem(item.cart_detail_id, {
         quantity,
         addons: selectedAddons,
@@ -47,9 +47,7 @@ export default function EditCartItemDialog({ item, onClose }) {
         return;
       }
       onClose();
-    } finally {
-      setSaving(false);
-    }
+    });
   };
 
   return (
@@ -60,9 +58,10 @@ export default function EditCartItemDialog({ item, onClose }) {
         </h2>
         <button
           type="button"
+          disabled={saving}
           aria-label="Close item editor"
           onClick={onClose}
-          className="shrink-0 rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+          className="shrink-0 rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <X size={20} aria-hidden="true" />
         </button>
@@ -119,19 +118,21 @@ export default function EditCartItemDialog({ item, onClose }) {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              disabled={saving}
               onClick={onClose}
-              className="rounded-full border border-[var(--border-divider)] px-4 py-3 text-xs font-bold uppercase text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              className="rounded-full border border-[var(--border-divider)] px-4 py-3 text-xs font-bold uppercase text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Cancel
             </button>
-            <button
+            <LoadingButton
               type="button"
-              disabled={saving}
+              loading={saving}
+              loadingText="Saving..."
               onClick={handleSave}
-              className="rounded-full bg-[var(--btn-primary-default)] px-5 py-3 text-xs font-black uppercase text-[var(--text-inverse)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--btn-primary-default)] px-5 py-3 text-xs font-black uppercase text-[var(--text-inverse)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
             >
-              {saving ? "Saving..." : "Save changes"}
-            </button>
+              Save changes
+            </LoadingButton>
           </div>
         </div>
       </footer>

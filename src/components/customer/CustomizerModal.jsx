@@ -1,9 +1,10 @@
-import { useState } from "react";
 import { ShoppingBag, X } from "lucide-react";
 import { useCartStore } from "../../store/useCartStore";
 import { formatCurrency, getItemUnitPrice } from "../../utils/cart";
 import AddonSelector from "./AddonSelector";
 import Dialog from "../common/Dialog";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 export default function CustomizerModal({
   product,
@@ -15,22 +16,19 @@ export default function CustomizerModal({
   setIsCartOpen,
 }) {
   const addProduct = useCartStore((state) => state.addProduct);
-  const [submitting, setSubmitting] = useState(false);
+  const { pending: submitting, run } = useSubmitLock();
 
   const productAddons = Array.isArray(product?.addons) ? product.addons : [];
 
   const handleAddToCartFromModal = async () => {
-    if (!product || !selectedSize || submitting) return;
-    setSubmitting(true);
-    try {
+    if (!product || !selectedSize) return;
+    await run(async () => {
       const ok = await addProduct(product, selectedSize, selectedAddons);
       if (ok) {
         onClose();
         setIsCartOpen(true);
       }
-    } finally {
-      setSubmitting(false);
-    }
+    });
   };
 
   const currentTotal = getItemUnitPrice({
@@ -51,9 +49,10 @@ export default function CustomizerModal({
         </div>
         <button
           type="button"
+          disabled={submitting}
           onClick={onClose}
           aria-label="Close meal customizer"
-          className="rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
+          className="rounded-full p-2 hover:bg-[var(--btn-primary-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <X size={20} aria-hidden="true" />
         </button>
@@ -126,15 +125,18 @@ export default function CustomizerModal({
             {formatCurrency(currentTotal)}
           </span>
         </div>
-        <button
+        <LoadingButton
           type="button"
+          loading={submitting}
+          loadingText="Adding..."
+          disabled={!selectedSize}
+          spinnerSize={16}
+          icon={<ShoppingBag size={16} aria-hidden="true" />}
           onClick={handleAddToCartFromModal}
-          disabled={!selectedSize || submitting}
           className="flex items-center gap-2 rounded-full bg-[var(--btn-primary-default)] px-6 py-3 text-xs font-bold uppercase text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:bg-[var(--btn-primary-disabled)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] cursor-pointer"
         >
-          <ShoppingBag size={16} aria-hidden="true" />
-          {submitting ? "Adding..." : "Confirm & add to cart"}
-        </button>
+          Confirm &amp; add to cart
+        </LoadingButton>
       </div>
     </Dialog>
   );

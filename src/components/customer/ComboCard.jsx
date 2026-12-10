@@ -1,8 +1,11 @@
 import { memo } from "react";
 import { Plus, Ban, Eye } from "lucide-react";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 // isOrderable = false khi combo có món đang ngừng bán (Unavailable): vẫn hiện nhưng không đặt được
 function ComboCard({ combo, onAddCombo, onViewDetails, isOrderable = true }) {
+  const { pending: adding, run } = useSubmitLock();
   return (
     <div className="bg-[var(--bg-surface,#ffffff)] border-2 border-[var(--border-light)] hover:border-[var(--btn-primary-default)] transition-all flex flex-col justify-between shadow-[var(--shadow-sm)] hover:shadow-[var(--shadow-md)]">
       <div>
@@ -64,13 +67,17 @@ function ComboCard({ combo, onAddCombo, onViewDetails, isOrderable = true }) {
 
           <div className="group">
             {isOrderable ? (
-              <button
+              <LoadingButton
                 type="button"
-                onClick={() => onAddCombo(combo)}
+                loading={adding}
+                loadingText="Adding..."
+                spinnerSize={16}
+                icon={<Plus size={16} />}
+                onClick={() => run(() => onAddCombo(combo))}
                 className="bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse,#ffffff)] px-4 py-2.5 font-bold text-xs uppercase transition flex items-center gap-1.5 shadow-[var(--shadow-sm)] rounded-full cursor-pointer group-hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
               >
-                <Plus size={16} /> Add Combo
-              </button>
+                Add Combo
+              </LoadingButton>
             ) : (
               <button
                 type="button"

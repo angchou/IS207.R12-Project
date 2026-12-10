@@ -28,6 +28,8 @@ import {
 import { useAuthStore } from "../../store/useAuthStore";
 import ShippingAddressModal from "../../components/customer/ShippingAddressModal";
 import ConfirmDeleteModal from "../../components/common/ConfirmDeleteModal";
+import LoadingButton from "../../components/common/LoadingButton";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -71,7 +73,7 @@ export default function CustomerProfilePage() {
   // Account info form
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
-  const [savingProfile, setSavingProfile] = useState(false);
+  const { pending: savingProfile, run: runSaveProfile } = useSubmitLock();
 
   // Password form
   const [currentPassword, setCurrentPassword] = useState("");
@@ -79,13 +81,15 @@ export default function CustomerProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
-  const [savingPassword, setSavingPassword] = useState(false);
+  const { pending: savingPassword, run: runSavePassword } = useSubmitLock();
 
   // Shipping address modals
   const [isAddressModalOpen, setIsAddressModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState(null);
-  const [savingAddress, setSavingAddress] = useState(false);
+  const { pending: savingAddress, run: runSaveAddress } = useSubmitLock();
   const [deletingAddress, setDeletingAddress] = useState(null);
+  const { pending: deletingAddressBusy, run: runDeleteAddress } =
+    useSubmitLock();
 
   // Toast feedback
   const [toast, setToast] = useState(null);
@@ -150,32 +154,31 @@ export default function CustomerProfilePage() {
       return;
     }
 
-    setSavingProfile(true);
-    try {
-      const res = await updateProfileApi({
-        username: trimmedUsername,
-        email: trimmedEmail,
-      });
-      const updated = res?.data;
-      if (updated) {
-        setProfile((prev) => ({ ...(prev || {}), ...updated }));
-        setUsername(updated.username);
-        setEmail(updated.email);
-        updateUser({
-          username: updated.username,
-          email: updated.email,
-          point: updated.point,
+    await runSaveProfile(async () => {
+      try {
+        const res = await updateProfileApi({
+          username: trimmedUsername,
+          email: trimmedEmail,
         });
+        const updated = res?.data;
+        if (updated) {
+          setProfile((prev) => ({ ...(prev || {}), ...updated }));
+          setUsername(updated.username);
+          setEmail(updated.email);
+          updateUser({
+            username: updated.username,
+            email: updated.email,
+            point: updated.point,
+          });
+        }
+        triggerToast(res?.message || "Profile updated successfully.");
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Failed to update profile details."),
+          "error",
+        );
       }
-      triggerToast(res?.message || "Profile updated successfully.");
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Failed to update profile details."),
-        "error",
-      );
-    } finally {
-      setSavingProfile(false);
-    }
+    });
   };
 
   const handleSavePassword = async (e) => {
@@ -193,25 +196,24 @@ export default function CustomerProfilePage() {
       return;
     }
 
-    setSavingPassword(true);
-    try {
-      const res = await updateProfileApi({
-        current_password: currentPassword,
-        password: newPassword,
-        password_confirmation: confirmPassword,
-      });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      triggerToast(res?.message || "Password updated successfully.");
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Failed to update password."),
-        "error",
-      );
-    } finally {
-      setSavingPassword(false);
-    }
+    await runSavePassword(async () => {
+      try {
+        const res = await updateProfileApi({
+          current_password: currentPassword,
+          password: newPassword,
+          password_confirmation: confirmPassword,
+        });
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        triggerToast(res?.message || "Password updated successfully.");
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Failed to update password."),
+          "error",
+        );
+      }
+    });
   };
 
   const openAddAddressModal = () => {
@@ -224,55 +226,58 @@ export default function CustomerProfilePage() {
     setIsAddressModalOpen(true);
   };
 
-  const handleSaveAddress = async (payload) => {
-    setSavingAddress(true);
-    try {
-      if (editingAddress) {
-        const res = await updateShippingInfoApi(editingAddress.info_id, payload);
-        const updated = res?.data;
-        if (updated) {
-          setAddresses((prev) =>
-            prev.map((item) =>
-              item.info_id === updated.info_id ? updated : item,
-            ),
+  const handleSaveAddress = async (payload) =>
+    runSaveAddress(async () => {
+      try {
+        if (editingAddress) {
+          const res = await updateShippingInfoApi(
+            editingAddress.info_id,
+            payload,
           );
+          const updated = res?.data;
+          if (updated) {
+            setAddresses((prev) =>
+              prev.map((item) =>
+                item.info_id === updated.info_id ? updated : item,
+              ),
+            );
+          }
+          triggerToast(res?.message || "Shipping address updated.");
+        } else {
+          const res = await createShippingInfoApi(payload);
+          const created = res?.data;
+          if (created) {
+            setAddresses((prev) => [created, ...prev]);
+          }
+          triggerToast(res?.message || "Shipping address added.");
         }
-        triggerToast(res?.message || "Shipping address updated.");
-      } else {
-        const res = await createShippingInfoApi(payload);
-        const created = res?.data;
-        if (created) {
-          setAddresses((prev) => [created, ...prev]);
-        }
-        triggerToast(res?.message || "Shipping address added.");
+        setIsAddressModalOpen(false);
+        setEditingAddress(null);
+        return { ok: true };
+      } catch (err) {
+        const message = extractApiError(err, "Unable to save shipping address.");
+        triggerToast(message, "error");
+        return { ok: false, message };
       }
-      setIsAddressModalOpen(false);
-      setEditingAddress(null);
-      return { ok: true };
-    } catch (err) {
-      const message = extractApiError(err, "Unable to save shipping address.");
-      triggerToast(message, "error");
-      return { ok: false, message };
-    } finally {
-      setSavingAddress(false);
-    }
-  };
+    });
 
   const handleConfirmDeleteAddress = async () => {
     if (!deletingAddress) return;
-    try {
-      const res = await deleteShippingInfoApi(deletingAddress.info_id);
-      setAddresses((prev) =>
-        prev.filter((item) => item.info_id !== deletingAddress.info_id),
-      );
-      triggerToast(res?.message || "Shipping address deleted.");
-      setDeletingAddress(null);
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to delete shipping address."),
-        "error",
-      );
-    }
+    await runDeleteAddress(async () => {
+      try {
+        const res = await deleteShippingInfoApi(deletingAddress.info_id);
+        setAddresses((prev) =>
+          prev.filter((item) => item.info_id !== deletingAddress.info_id),
+        );
+        triggerToast(res?.message || "Shipping address deleted.");
+        setDeletingAddress(null);
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to delete shipping address."),
+          "error",
+        );
+      }
+    });
   };
 
   const addressesPerPage = useResponsivePageSize(
@@ -434,14 +439,15 @@ export default function CustomerProfilePage() {
                   </div>
 
                   <div className="pt-2 flex justify-end">
-                    <button
+                    <LoadingButton
                       type="submit"
-                      disabled={savingProfile}
+                      loading={savingProfile}
+                      loadingText="Saving..."
+                      icon={<Save size={15} />}
                       className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer disabled:opacity-60"
                     >
-                      <Save size={15} />
-                      {savingProfile ? "Saving..." : "Save Profile"}
-                    </button>
+                      Save Profile
+                    </LoadingButton>
                   </div>
                 </form>
               </div>
@@ -533,14 +539,16 @@ export default function CustomerProfilePage() {
                   </div>
 
                   <div className="pt-2 flex justify-end">
-                    <button
+                    <LoadingButton
                       type="submit"
-                      disabled={savingPassword}
+                      loading={savingPassword}
+                      loadingText="Updating..."
+                      spinnerSize={14}
+                      icon={<Lock size={14} />}
                       className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full text-xs font-black uppercase bg-[var(--bg-dark)] hover:bg-[var(--text-primary)] text-[var(--text-inverse)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer disabled:opacity-60"
                     >
-                      <Lock size={14} />
-                      {savingPassword ? "Updating..." : "Update Password"}
-                    </button>
+                      Update Password
+                    </LoadingButton>
                   </div>
                 </form>
               </div>
@@ -692,7 +700,8 @@ export default function CustomerProfilePage() {
           title="Delete Delivery Address"
           message={`Remove "${deletingAddress.receiver_name} — ${deletingAddress.address}, ${deletingAddress.district}" from your saved addresses?`}
           confirmLabel="Delete Address"
-          onCancel={() => setDeletingAddress(null)}
+          loading={deletingAddressBusy}
+          onCancel={() => !deletingAddressBusy && setDeletingAddress(null)}
           onConfirm={handleConfirmDeleteAddress}
         />
       )}

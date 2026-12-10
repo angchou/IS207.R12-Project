@@ -25,6 +25,7 @@ import {
   useResponsivePage,
 } from "../../hooks/useResponsivePageSize";
 import { scrollToSectionTop } from "../../utils/scroll";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 
 // Vai trò mặc định khớp với bảng roles trong database (2: Admin, 3: Shipper)
 const DEFAULT_STAFF_ROLES = [
@@ -72,6 +73,8 @@ export default function AdminEmployeePage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState(null);
   const [toastMessage, setToastMessage] = useState(null);
+  const { isKeyPending: isDeletingAccount, runKey: runDeleteAccount } =
+    useSubmitLock();
 
   const triggerToast = useCallback((text, type = "success") => {
     setToastMessage({ text, type });
@@ -206,20 +209,22 @@ export default function AdminEmployeePage() {
       return;
     }
 
-    try {
-      const res = await deleteAdminEmployeeApi(account.account_id);
-      if (accounts.length <= 1 && page > 1) {
-        setPage((p) => Math.max(1, p - 1));
-      } else {
-        setRefreshTick((t) => t + 1);
+    await runDeleteAccount(account.account_id, async () => {
+      try {
+        const res = await deleteAdminEmployeeApi(account.account_id);
+        if (accounts.length <= 1 && page > 1) {
+          setPage((p) => Math.max(1, p - 1));
+        } else {
+          setRefreshTick((t) => t + 1);
+        }
+        triggerToast(res?.message || `Removed account "${account.username}".`);
+      } catch (err) {
+        triggerToast(
+          extractApiError(err, "Unable to delete staff account."),
+          "error",
+        );
       }
-      triggerToast(res?.message || `Removed account "${account.username}".`);
-    } catch (err) {
-      triggerToast(
-        extractApiError(err, "Unable to delete staff account."),
-        "error",
-      );
-    }
+    });
   };
 
   return (
@@ -372,6 +377,7 @@ export default function AdminEmployeePage() {
                       key={acc.account_id}
                       account={acc}
                       roleName={getRoleName(acc.role_id, acc.role_name)}
+                      deleting={isDeletingAccount(acc.account_id)}
                       onEdit={openEditModal}
                       onDelete={handleDeleteAccount}
                     />

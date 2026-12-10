@@ -1,13 +1,20 @@
 // Công tắc mở bán / ngừng bán dùng chung cho bảng Món ăn và Combo (AVAILABLE <-> UNAVAILABLE)
-export default function StatusToggle({ isOn, itemName, onToggle }) {
+export default function StatusToggle({
+  isOn,
+  itemName,
+  onToggle,
+  disabled = false,
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={isOn}
+      aria-busy={disabled}
+      disabled={disabled}
       aria-label={`${isOn ? "Stop selling" : "Start selling"} ${itemName}`}
       onClick={onToggle}
-      className="inline-flex items-center gap-2 py-1.5 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+      className="inline-flex items-center gap-2 py-1.5 rounded-full cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-60 disabled:cursor-wait"
     >
       <span
         className={`relative w-10 h-6 rounded-full transition-colors shrink-0 ${

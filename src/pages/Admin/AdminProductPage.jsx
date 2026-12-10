@@ -22,6 +22,7 @@ import {
   useResponsivePageSize,
 } from "../../hooks/useResponsivePageSize";
 import { scrollToSectionTop } from "../../utils/scroll";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
 import {
   PRODUCT_STATUS,
   PRODUCT_STATUS_OPTIONS,
@@ -92,6 +93,8 @@ export default function AdminProductPage() {
   const [editingProduct, setEditingProduct] = useState(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
+  const { isKeyPending: isTogglingProduct, runKey: runToggleProduct } =
+    useSubmitLock();
 
   // Hiển thị thông báo ngắn trong 3 giây
   const triggerToast = (text, type = "success") => {
@@ -240,22 +243,24 @@ export default function AdminProductPage() {
   const handleToggleStatus = async (product) => {
     const isAvailable =
       normalizeStatus(product.status) === PRODUCT_STATUS.AVAILABLE;
-    try {
-      await setProductStatus(
-        product.product_id,
-        isAvailable ? PRODUCT_STATUS.UNAVAILABLE : PRODUCT_STATUS.AVAILABLE,
-      );
-      triggerToast(
-        isAvailable
-          ? `"${product.product_name}" is now hidden from customers.`
-          : `"${product.product_name}" is now available to customers.`,
-      );
-    } catch (err) {
-      triggerToast(
-        err?.response?.data?.message || "Failed to update product status.",
-        "error",
-      );
-    }
+    await runToggleProduct(product.product_id, async () => {
+      try {
+        await setProductStatus(
+          product.product_id,
+          isAvailable ? PRODUCT_STATUS.UNAVAILABLE : PRODUCT_STATUS.AVAILABLE,
+        );
+        triggerToast(
+          isAvailable
+            ? `"${product.product_name}" is now hidden from customers.`
+            : `"${product.product_name}" is now available to customers.`,
+        );
+      } catch (err) {
+        triggerToast(
+          err?.response?.data?.message || "Failed to update product status.",
+          "error",
+        );
+      }
+    });
   };
 
   // Thêm category món mới và chuyển sang tab của category đó
@@ -470,6 +475,7 @@ export default function AdminProductPage() {
                       categoryName={getCategoryName(product.category_id)}
                       colorIndex={getCategoryColorIndex(product.category_id)}
                       addonNames={getAddonNames(product.product_id)}
+                      isToggling={isTogglingProduct(product.product_id)}
                       onToggleStatus={handleToggleStatus}
                       onEdit={openEditModal}
                     />
@@ -498,6 +504,7 @@ export default function AdminProductPage() {
                   categoryName={getCategoryName(product.category_id)}
                   colorIndex={getCategoryColorIndex(product.category_id)}
                   addonNames={getAddonNames(product.product_id)}
+                  isToggling={isTogglingProduct(product.product_id)}
                   onToggleStatus={handleToggleStatus}
                   onEdit={openEditModal}
                 />

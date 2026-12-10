@@ -4,6 +4,8 @@ import { Eye, EyeClosed } from "lucide-react";
 import { registerApi } from "../../api/authApi";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../../components/common/LoadingButton";
 
 export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
@@ -17,7 +19,7 @@ export default function RegisterPage() {
   });
 
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { pending: loading, run } = useSubmitLock();
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -37,24 +39,22 @@ export default function RegisterPage() {
       return;
     }
 
-    setLoading(true);
+    await run(async () => {
+      try {
+        const data = await registerApi(formData);
+        const { access_token, user } = data;
 
-    try {
-      const data = await registerApi(formData);
-      const { access_token, user } = data;
+        setAuth(user, access_token);
+        await syncGuestCart();
 
-      setAuth(user, access_token);
-      await syncGuestCart();
-
-      const redirect = searchParams.get("redirect");
-      navigate(redirect && redirect.startsWith("/") ? redirect : "/home");
-    } catch (err) {
-      setError(
-        err.response?.data?.message || "Registration failed. Please try again.",
-      );
-    } finally {
-      setLoading(false);
-    }
+        const redirect = searchParams.get("redirect");
+        navigate(redirect && redirect.startsWith("/") ? redirect : "/home");
+      } catch (err) {
+        setError(
+          err.response?.data?.message || "Registration failed. Please try again.",
+        );
+      }
+    });
   };
 
   return (
@@ -163,13 +163,14 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          <button
+          <LoadingButton
             type="submit"
-            disabled={loading}
-            className="w-full py-2.5 mt-2 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] font-bold text-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            loading={loading}
+            loadingText="Signing up..."
+            className="w-full py-2.5 mt-2 inline-flex items-center justify-center gap-2 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] font-bold text-sm transition cursor-pointer disabled:opacity-50"
           >
-            {loading ? "Signing up..." : "Sign Up"}
-          </button>
+            Sign Up
+          </LoadingButton>
         </form>
 
         <p className="text-center text-xs text-[var(--text-secondary)] mt-6">

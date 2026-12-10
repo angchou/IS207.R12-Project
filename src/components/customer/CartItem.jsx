@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Pencil, ShoppingBag, Trash2 } from "lucide-react";
 import EditCartItemDialog from "./EditCartItemDialog";
 import QuantitySelector from "../common/QuantitySelector";
+import LoadingButton from "../common/LoadingButton";
+import { useCartStore } from "../../store/useCartStore";
 import { formatCurrency, getItemTotal, getItemUnitPrice } from "../../utils/cart";
 
 // Một dòng món dùng cho giỏ hàng, giỏ trượt và bước xem lại ở Checkout.
@@ -14,6 +16,9 @@ export default function CartItem({
   horizontal = false,
 }) {
   const [isEditing, setIsEditing] = useState(false);
+  const isPending = useCartStore((state) =>
+    Boolean(state.pendingItemIds[String(item.cart_detail_id)]),
+  );
   const addons = item.addons || [];
   // Lịch sử dùng một dòng cho mỗi món: nội dung dài chỉ làm cao chính dòng đó.
   const layoutClass = horizontal
@@ -25,7 +30,9 @@ export default function CartItem({
 
   return (
     <article
-      className={`relative border-[var(--border-light)] bg-[var(--bg-surface)] ${layoutClass}`}
+      className={`relative border-[var(--border-light)] bg-[var(--bg-surface)] transition-opacity ${layoutClass} ${
+        isPending ? "opacity-75" : ""
+      }`}
     >
       {/* Thông tin món lấy từ cùng dữ liệu đã chọn ở trang chủ hoặc menu. */}
       <div className="flex min-w-0 items-start gap-4">
@@ -53,10 +60,11 @@ export default function CartItem({
               // Vùng bấm phủ dòng món; các nút số lượng/xóa nằm trên vùng này.
               <button
                 type="button"
+                disabled={isPending}
                 aria-label={`Edit ${item.name}`}
                 aria-haspopup="dialog"
                 onClick={() => setIsEditing(true)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-xs font-bold text-[var(--btn-primary-default)] after:absolute after:inset-0 after:z-1 after:content-[''] hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--focus-ring)]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded px-1 py-1 text-xs font-bold text-[var(--btn-primary-default)] after:absolute after:inset-0 after:z-1 after:content-[''] hover:underline focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--focus-ring)] disabled:opacity-50 disabled:cursor-wait"
               >
                 <Pencil size={13} aria-hidden="true" /> Edit
               </button>
@@ -101,6 +109,7 @@ export default function CartItem({
               <QuantitySelector
                 quantity={item.quantity}
                 itemName={item.name}
+                disabled={isPending}
                 onChange={(quantity) =>
                   onQuantityChange(item.cart_detail_id, quantity)
                 }
@@ -121,15 +130,18 @@ export default function CartItem({
             )
           )}
           {!readOnly && onRemove && (
-            <button
+            <LoadingButton
               type="button"
+              loading={isPending}
+              loadingText="Removing..."
+              spinnerSize={15}
+              icon={<Trash2 size={15} aria-hidden="true" />}
               aria-label={`Remove ${item.name} from cart`}
               onClick={() => onRemove(item.cart_detail_id)}
-              className="relative z-2 inline-flex min-h-10 items-center gap-1.5 rounded-full px-2 text-xs font-bold text-[var(--btn-primary-default)] transition-colors hover:bg-[var(--bg-badge-discount)] hover:text-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+              className="relative z-2 inline-flex min-h-10 items-center gap-1.5 rounded-full px-2 text-xs font-bold text-[var(--btn-primary-default)] transition-colors hover:bg-[var(--bg-badge-discount)] hover:text-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
             >
-              <Trash2 size={15} aria-hidden="true" />
               Remove
-            </button>
+            </LoadingButton>
           )}
         </div>
 

@@ -4,12 +4,14 @@ import { Eye, EyeClosed } from "lucide-react";
 import { loginApi } from "../../api/authApi";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useCartStore } from "../../store/useCartStore";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../../components/common/LoadingButton";
 
 export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [formData, setFormData] = useState({ email: "", password: "" });
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { pending: loading, run } = useSubmitLock();
 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -22,42 +24,41 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-    setLoading(true);
+    await run(async () => {
+      setError("");
 
-    try {
-      const data = await loginApi(formData);
-      const { access_token, user } = data;
+      try {
+        const data = await loginApi(formData);
+        const { access_token, user } = data;
 
-      setAuth(user, access_token);
+        setAuth(user, access_token);
 
-      const redirect = searchParams.get("redirect");
-      const role = (user.role_name || "").toLowerCase();
+        const redirect = searchParams.get("redirect");
+        const role = (user.role_name || "").toLowerCase();
 
-      if (role === "admin" || user.role_id === 2) {
-        navigate(
-          redirect && redirect.startsWith("/admin") ? redirect : "/admin/home",
-        );
-      } else if (role === "shipper" || user.role_id === 3) {
-        navigate(
-          redirect && redirect.startsWith("/shipper") ? redirect : "/shipper",
-        );
-      } else {
-        await syncGuestCart();
-        navigate(
-          redirect &&
-            redirect.startsWith("/") &&
-            !redirect.startsWith("/admin") &&
-            !redirect.startsWith("/shipper")
-            ? redirect
-            : "/home",
-        );
+        if (role === "admin" || user.role_id === 2) {
+          navigate(
+            redirect && redirect.startsWith("/admin") ? redirect : "/admin/home",
+          );
+        } else if (role === "shipper" || user.role_id === 3) {
+          navigate(
+            redirect && redirect.startsWith("/shipper") ? redirect : "/shipper",
+          );
+        } else {
+          await syncGuestCart();
+          navigate(
+            redirect &&
+              redirect.startsWith("/") &&
+              !redirect.startsWith("/admin") &&
+              !redirect.startsWith("/shipper")
+              ? redirect
+              : "/home",
+          );
+        }
+      } catch (err) {
+        setError(err.response?.data?.message || "Email or password incorrect.");
       }
-    } catch (err) {
-      setError(err.response?.data?.message || "Email or password incorrect.");
-    } finally {
-      setLoading(false);
-    }
+    });
   };
 
   return (
@@ -135,13 +136,14 @@ export default function LoginPage() {
             </div>
           </div>
 
-          <button
+          <LoadingButton
             type="submit"
-            disabled={loading}
-            className="w-full py-2.5 mt-2 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] font-bold text-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            loading={loading}
+            loadingText="Logging in..."
+            className="w-full py-2.5 mt-2 inline-flex items-center justify-center gap-2 bg-[var(--btn-primary-default)] hover:bg-[var(--btn-primary-hover)] active:bg-[var(--btn-primary-active)] text-[var(--text-inverse)] font-bold text-sm transition cursor-pointer disabled:opacity-50"
           >
-            {loading ? "Logging in..." : "Log In"}
-          </button>
+            Log In
+          </LoadingButton>
         </form>
 
         <p className="text-center text-xs text-[var(--text-secondary)] mt-6">
