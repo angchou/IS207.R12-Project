@@ -100,7 +100,7 @@ export default function ShipperOrderHistoryPage() {
                 @{activeShipper.username}&apos;s Accepted Orders
               </h1>
               <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--btn-primary-default)] border border-[var(--border-divider)] text-[11px] font-black">
-                delivery_id #{activeShipper.account_id} ({statusCounts.ALL})
+                {statusCounts.ALL} Orders
               </span>
             </div>
 
@@ -148,7 +148,7 @@ export default function ShipperOrderHistoryPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Search order_id, receiver_name, phone_number..."
+                placeholder="Search order #ID, receiver name, phone..."
                 className="w-full pl-8 pr-3 py-1 rounded-full bg-[var(--bg-main)] border border-[var(--border-divider)] text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] placeholder:font-normal focus:outline-none focus:border-[var(--btn-primary-default)]"
               />
             </div>
@@ -189,8 +189,7 @@ export default function ShipperOrderHistoryPage() {
         ) : myAcceptedOrders.length === 0 ? (
           <div className="bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-divider)] p-8 text-center space-y-3">
             <h3 className="text-base font-black uppercase text-[var(--text-primary)]">
-              No Orders Found for @{activeShipper.username} (delivery_id #
-              {activeShipper.account_id})
+              No Orders Found
             </h3>
             <div className="flex flex-wrap items-center justify-center gap-2">
               <button

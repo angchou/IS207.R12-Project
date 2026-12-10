@@ -33,12 +33,11 @@ export default function ShipperProfileBar({ onReset }) {
               <span className="font-black text-xs sm:text-sm uppercase tracking-tight truncate">
                 @{activeShipper.username}
               </span>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--btn-secondary-default)] text-[var(--text-inverse)] text-[10px] font-black">
-                account_id #{activeShipper.account_id}
-              </span>
-              <span className="hidden sm:inline text-[11px] text-[var(--border-light)] font-semibold">
-                • {activeShipper.email} • {Number(activeShipper.point) || 0} PTS
-              </span>
+              {activeShipper.email && (
+                <span className="hidden sm:inline text-[11px] text-[var(--border-light)] font-semibold">
+                  • {activeShipper.email}
+                </span>
+              )}
             </div>
           </div>
         </div>

@@ -106,9 +106,6 @@ export default function ShipperNavigationBar() {
               <div className="flex items-center gap-2 rounded-full border border-[var(--border-light)] bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-bold text-[var(--text-primary)]">
                 <Bike size={15} className="text-[var(--btn-primary-default)]" />
                 <span>{activeShipper.username}</span>
-                <span className="inline-flex items-center rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[11px] font-black text-[var(--btn-secondary-default)]">
-                  #{activeShipper.account_id}
-                </span>
               </div>
               <LoadingButton
                 type="button"
@@ -186,9 +183,6 @@ export default function ShipperNavigationBar() {
                     className="text-[var(--btn-primary-default)]"
                   />
                   {activeShipper.username}
-                </span>
-                <span className="text-xs font-black text-[var(--btn-secondary-default)]">
-                  #{activeShipper.account_id}
                 </span>
               </div>
               <LoadingButton

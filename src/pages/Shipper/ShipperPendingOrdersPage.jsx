@@ -67,7 +67,7 @@ export default function ShipperPendingOrdersPage() {
 
   const activeShipper = user || { account_id: 0, username: "shipper" };
   const totalPendingPool = summary.pending_pool ?? pendingMeta.total ?? 0;
-  const totalMyOrders = summary.total_my_orders ?? 0;
+  const activeMyOrders = summary.active ?? 0;
 
   const handleSelectPayment = (paymentId) => {
     setSelectedPaymentId(paymentId);
@@ -94,7 +94,6 @@ export default function ShipperPendingOrdersPage() {
           order_id: order.order_id,
           receiver_name: order.receiver_name,
           total: Number(order.total) || 0,
-          delivery_id: activeShipper.account_id,
           username: activeShipper.username,
         });
         if (pendingOrders.length <= 1 && page > 1) {
@@ -138,7 +137,7 @@ export default function ShipperPendingOrdersPage() {
             className="px-4 py-2 rounded-full bg-[var(--btn-secondary-default)] hover:bg-[var(--btn-secondary-hover)] text-[var(--text-inverse)] font-black text-xs uppercase tracking-wider transition-all inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
           >
             <ClipboardList size={15} />
-            My Accepted Orders ({totalMyOrders})
+            My Accepted Orders ({activeMyOrders})
           </button>
         </div>
 
@@ -174,14 +173,13 @@ export default function ShipperPendingOrdersPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-black text-sm text-[var(--text-primary)] uppercase">
                     #ORD-{recentlyAccepted.order_id} Assigned to @
-                    {recentlyAccepted.username} (delivery_id #
-                    {recentlyAccepted.delivery_id})
+                    {recentlyAccepted.username}
                   </span>
                   <OrderStatusBadge status="ACCEPTED" size="sm" />
                 </div>
                 <p className="text-[var(--text-secondary)] font-medium mt-0.5">
-                  receiver_name:{" "}
-                  <strong>{recentlyAccepted.receiver_name}</strong> • total:{" "}
+                  Receiver:{" "}
+                  <strong>{recentlyAccepted.receiver_name}</strong> • Total:{" "}
                   <strong>${recentlyAccepted.total.toFixed(2)}</strong>
                 </p>
               </div>
@@ -254,7 +252,7 @@ export default function ShipperPendingOrdersPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Search order_id, receiver_name, full_address..."
+              placeholder="Search order #ID, receiver name, address..."
               className="w-full pl-9 pr-4 py-1.5 rounded-full bg-[var(--bg-main)] border border-[var(--border-divider)] text-xs font-bold text-[var(--text-primary)] placeholder:text-[var(--text-muted)] placeholder:font-normal focus:outline-none focus:border-[var(--btn-primary-default)]"
             />
           </div>

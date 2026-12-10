@@ -11,7 +11,6 @@ import {
   ChevronUp,
   Star,
   Utensils,
-  Bike,
   Lock,
 } from "lucide-react";
 import OrderStatusBadge from "./OrderStatusBadge";
@@ -53,12 +52,6 @@ function ShipperOrderCard({
             </span>
             {order.current_status && (
               <OrderStatusBadge status={order.current_status} size="sm" />
-            )}
-            {order.delivery_id !== null && order.delivery_id !== undefined && (
-              <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-divider)] text-[10px] font-black text-[var(--text-secondary)] inline-flex items-center gap-1">
-                <Bike size={11} className="text-[var(--btn-primary-default)]" />
-                delivery_id #{order.delivery_id}
-              </span>
             )}
             {order.created_at && (
               <span className="text-[11px] font-bold text-[var(--text-muted)] hidden sm:inline-flex items-center gap-1">

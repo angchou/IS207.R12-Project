@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   AlertTriangle,
   AlertCircle,
-  Bike,
   RefreshCw,
   Star,
   Utensils,
@@ -225,8 +224,7 @@ export default function ShipperOrderDetailPage() {
                 My List
               </button>
               <span className="text-xs font-black uppercase text-[var(--text-primary)]">
-                @{activeShipper.username}&apos;s Orders (delivery_id #
-                {activeShipper.account_id})
+                @{activeShipper.username}&apos;s Orders
               </span>
             </div>
             <span className="text-[11px] font-bold text-[var(--text-muted)]">
@@ -239,8 +237,7 @@ export default function ShipperOrderDetailPage() {
           ) : myAcceptedOrders.length === 0 ? (
             <div className="p-4 text-center space-y-2">
               <p className="text-xs font-bold text-[var(--text-secondary)]">
-                No accepted orders for @{activeShipper.username} (delivery_id #
-                {activeShipper.account_id}).
+                You have no accepted orders yet.
               </p>
               <button
                 type="button"
@@ -315,7 +312,7 @@ export default function ShipperOrderDetailPage() {
                   </span>
                 </div>
                 <span className="text-[10px] font-bold text-[var(--text-muted)]">
-                  Saved to ORDER_STATUS
+                  Status updated
                 </span>
               </div>
             )}
@@ -331,18 +328,6 @@ export default function ShipperOrderDetailPage() {
                     status={selectedOrder.current_status}
                     size="sm"
                   />
-                )}
-                {selectedOrder.delivery_id !== null && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-divider)] text-[11px] font-black text-[var(--text-secondary)] inline-flex items-center gap-1">
-                    <Bike
-                      size={12}
-                      className="text-[var(--btn-primary-default)]"
-                    />
-                    delivery_id #{selectedOrder.delivery_id}
-                    {selectedOrder.shipper_username
-                      ? ` (@${selectedOrder.shipper_username})`
-                      : ""}
-                  </span>
                 )}
               </div>
 
@@ -569,7 +554,7 @@ export default function ShipperOrderDetailPage() {
                         />
                         <div>
                           <span className="text-[10px] font-bold uppercase text-[var(--text-muted)] block">
-                            receiver_name (account_id #{selectedOrder.account_id})
+                            Receiver
                           </span>
                           <span className="text-sm font-black text-[var(--text-primary)]">
                             {selectedOrder.receiver_name}

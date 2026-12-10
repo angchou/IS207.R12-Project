@@ -96,21 +96,11 @@ export default function OrderItemsList({ order, compact = false }) {
                 )}
 
                 <div className="space-y-1.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {item.combo_id !== null && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--btn-secondary-default)] text-[var(--text-inverse)]">
-                        combo_id #{item.combo_id}
-                      </span>
-                    )}
-                    {item.product_size_id !== null && (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--bg-subtle)] text-[var(--btn-primary-default)] border border-[var(--border-divider)]">
-                        product_size_id #{item.product_size_id}
-                      </span>
-                    )}
-                    <span className="text-xs font-bold text-[var(--text-muted)] font-mono">
-                      order_detail_id #{item.order_detail_id}
+                  {item.combo_id !== null && (
+                    <span className="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-[var(--btn-secondary-default)] text-[var(--text-inverse)]">
+                      Combo
                     </span>
-                  </div>
+                  )}
 
                   {displayName && (
                     <h4 className="font-black text-base text-[var(--text-primary)]">
@@ -120,9 +110,9 @@ export default function OrderItemsList({ order, compact = false }) {
 
                   <div className="flex items-center gap-3 text-xs font-bold text-[var(--text-secondary)] flex-wrap">
                     {item.size_name && <span>Size: {item.size_name}</span>}
-                    <span>unit_price: ${item.unit_price.toFixed(2)}</span>
+                    <span>Unit Price: ${item.unit_price.toFixed(2)}</span>
                     <span className="text-[var(--btn-primary-default)]">
-                      quantity: x{item.quantity}
+                      Qty: x{item.quantity}
                     </span>
                   </div>
 

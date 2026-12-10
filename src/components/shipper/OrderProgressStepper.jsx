@@ -110,7 +110,7 @@ export default function OrderProgressStepper({
         <div className="mt-3 pt-3 border-t border-[var(--border-divider)]">
           <p className="text-[10px] font-black uppercase tracking-wider text-[var(--text-secondary)] mb-2 flex items-center gap-1.5">
             <Clock size={12} className="text-[var(--btn-primary-default)]" />
-            ORDER_STATUS ({statusHistory.length})
+            Status Timeline ({statusHistory.length})
           </p>
           <div className="space-y-1.5">
             {statusHistory.map((log, idx) => {
@@ -134,9 +134,6 @@ export default function OrderProgressStepper({
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10px] text-[var(--text-muted)] font-mono">
-                      order_status_id #{log.order_status_id}
-                    </span>
                     <span className="px-2 py-0.5 rounded-full bg-[var(--bg-subtle)] text-[var(--text-primary)] font-bold text-[10px]">
                       {log.created_at}
                     </span>
