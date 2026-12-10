@@ -12,6 +12,7 @@ import {
 import { scrollToSectionTop } from "../../utils/scroll";
 import { useSubmitLock } from "../../hooks/useSubmitLock";
 import LoadingButton from "../../components/common/LoadingButton";
+import LoadingState from "../../components/common/LoadingState";
 
 const RATING_FILTER_TABS = [
   { key: "ALL", label: "All Completed" },
@@ -207,14 +208,7 @@ export default function CustomerRatingPage() {
             </div>
 
             {loading && completedOrders.length === 0 ? (
-              <div className="space-y-3">
-                {[1, 2].map((idx) => (
-                  <div
-                    key={idx}
-                    className="h-32 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
-                  />
-                ))}
-              </div>
+              <LoadingState framed message="Loading completed orders..." />
             ) : filteredOrders.length === 0 ? (
               <div className="bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-divider)] p-10 text-center space-y-2">
                 <p className="text-base font-black uppercase text-[var(--text-primary)]">
@@ -231,7 +225,11 @@ export default function CustomerRatingPage() {
                 )}
               </div>
             ) : (
-              <div className="space-y-3.5">
+              <div
+                className={`space-y-3.5 transition-opacity ${
+                  loading ? "opacity-60" : ""
+                }`}
+              >
                 {filteredOrders.map((order) => {
                   const isAlreadyRated = Number(order.rating) > 0;
                   const selectedStar = selectedStarsMap[order.order_id] || 0;

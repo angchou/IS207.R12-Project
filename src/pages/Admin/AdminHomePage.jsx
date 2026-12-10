@@ -17,6 +17,7 @@ import {
 import AdminKpiCard from "../../components/admin/AdminKpiCard";
 import AdminRevenueChart from "../../components/admin/AdminRevenueChart";
 import AdminRecentOrdersTable from "../../components/admin/AdminRecentOrdersTable";
+import LoadingState from "../../components/common/LoadingState";
 import { useDebounce } from "../../hooks/useDebounce";
 import {
   PAGE_SIZE_PRESETS,
@@ -306,7 +307,9 @@ export default function AdminHomePage() {
               </div>
 
               <div className="space-y-3">
-                {topMenuItems.length > 0 ? (
+                {loading && topMenuItems.length === 0 ? (
+                  <LoadingState message="Loading top items..." size={20} />
+                ) : topMenuItems.length > 0 ? (
                   topMenuItems.map((item) => (
                     <div
                       key={item.id}

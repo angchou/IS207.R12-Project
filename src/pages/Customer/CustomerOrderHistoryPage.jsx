@@ -8,6 +8,7 @@ import PaymentGatewayPanel from "../../components/customer/PaymentGatewayPanel";
 import TopHeader from "../../components/common/TopHeader";
 import Pagination from "../../components/common/Pagination";
 import LoadingButton from "../../components/common/LoadingButton";
+import LoadingState from "../../components/common/LoadingState";
 import { useSubmitLock } from "../../hooks/useSubmitLock";
 import {
   PAGE_SIZE_PRESETS,
@@ -182,19 +183,16 @@ export default function CustomerOrderHistoryPage() {
             </Link>
           </div>
         ) : loading && orders.length === 0 ? (
-          <div className="space-y-4">
-            {[1, 2, 3].map((idx) => (
-              <div
-                key={idx}
-                className="h-44 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
-              />
-            ))}
-          </div>
+          <LoadingState framed message="Loading your orders..." />
         ) : (
           <section ref={listTopRef} aria-label="Your orders">
             {orders.length > 0 ? (
               <div className="space-y-4">
-                <ul className="space-y-4">
+                <ul
+                  className={`space-y-4 transition-opacity ${
+                    loading ? "opacity-60" : ""
+                  }`}
+                >
                   {orders.map((order) => (
                     <li key={order.order_id}>
                       <OrderHistoryCard

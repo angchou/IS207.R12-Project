@@ -15,6 +15,7 @@ import ProductTableRow from "../../components/admin/ProductTableRow";
 import ProductMobileCard from "../../components/admin/ProductMobileCard";
 import ProductFormModal from "../../components/admin/ProductFormModal";
 import CategoryFormModal from "../../components/admin/CategoryFormModal";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -71,6 +72,7 @@ export default function AdminProductPage() {
   const addonCategories = useAdminCatalogStore((s) => s.addonCategories);
   const productAddons = useAdminCatalogStore((s) => s.productAddons);
   const comboDetails = useAdminCatalogStore((s) => s.comboDetails);
+  const loading = useAdminCatalogStore((s) => s.loading);
   const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addProduct = useAdminCatalogStore((s) => s.addProduct);
   const updateProduct = useAdminCatalogStore((s) => s.updateProduct);
@@ -466,8 +468,18 @@ export default function AdminProductPage() {
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {paginatedProducts.length > 0 ? (
+              <tbody
+                className={`divide-y divide-[var(--border-light)] text-sm transition-opacity ${
+                  loading && paginatedProducts.length > 0 ? "opacity-60" : ""
+                }`}
+              >
+                {loading && products.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-0">
+                      <LoadingState message="Loading products..." size={22} />
+                    </td>
+                  </tr>
+                ) : paginatedProducts.length > 0 ? (
                   paginatedProducts.map((product) => (
                     <ProductTableRow
                       key={product.product_id}
@@ -495,8 +507,14 @@ export default function AdminProductPage() {
           </div>
 
           {/* Danh sách thẻ món (điện thoại, nhỏ hơn md) */}
-          <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {paginatedProducts.length > 0 ? (
+          <div
+            className={`md:hidden divide-y divide-[var(--border-light)] transition-opacity ${
+              loading && paginatedProducts.length > 0 ? "opacity-60" : ""
+            }`}
+          >
+            {loading && products.length === 0 ? (
+              <LoadingState message="Loading products..." size={22} />
+            ) : paginatedProducts.length > 0 ? (
               paginatedProducts.map((product) => (
                 <ProductMobileCard
                   key={product.product_id}

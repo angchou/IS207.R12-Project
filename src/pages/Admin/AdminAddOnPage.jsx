@@ -16,6 +16,7 @@ import AddOnMobileCard from "../../components/admin/AddOnMobileCard";
 import AddOnFormModal from "../../components/admin/AddOnFormModal";
 import CategoryFormModal from "../../components/admin/CategoryFormModal";
 import ConfirmDeleteModal from "../../components/common/ConfirmDeleteModal";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -42,6 +43,7 @@ export default function AdminAddOnPage() {
   const categories = useAdminCatalogStore((s) => s.addonCategories);
   const productAddons = useAdminCatalogStore((s) => s.productAddons);
   const products = useAdminCatalogStore((s) => s.products);
+  const loading = useAdminCatalogStore((s) => s.loading);
   const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addAddon = useAdminCatalogStore((s) => s.addAddon);
   const updateAddon = useAdminCatalogStore((s) => s.updateAddon);
@@ -410,8 +412,18 @@ export default function AdminAddOnPage() {
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {paginatedAddons.length > 0 ? (
+              <tbody
+                className={`divide-y divide-[var(--border-light)] text-sm transition-opacity ${
+                  loading && paginatedAddons.length > 0 ? "opacity-60" : ""
+                }`}
+              >
+                {loading && addons.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="p-0">
+                      <LoadingState message="Loading add-ons..." size={22} />
+                    </td>
+                  </tr>
+                ) : paginatedAddons.length > 0 ? (
                   paginatedAddons.map((addon) => (
                     <AddOnTableRow
                       key={addon.addon_id}
@@ -440,8 +452,14 @@ export default function AdminAddOnPage() {
           </div>
 
           {/* Danh sách thẻ add-on (điện thoại, nhỏ hơn md) */}
-          <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {paginatedAddons.length > 0 ? (
+          <div
+            className={`md:hidden divide-y divide-[var(--border-light)] transition-opacity ${
+              loading && paginatedAddons.length > 0 ? "opacity-60" : ""
+            }`}
+          >
+            {loading && addons.length === 0 ? (
+              <LoadingState message="Loading add-ons..." size={22} />
+            ) : paginatedAddons.length > 0 ? (
               paginatedAddons.map((addon) => (
                 <AddOnMobileCard
                   key={addon.addon_id}

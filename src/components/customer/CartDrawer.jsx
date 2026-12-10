@@ -2,12 +2,14 @@ import { ArrowRight, ShoppingBag, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import CartItem from "./CartItem";
 import Dialog from "../common/Dialog";
+import LoadingState from "../common/LoadingState";
 import { useCartStore } from "../../store/useCartStore";
 import { formatCurrency, getCartItemCount, getCartSubtotal } from "../../utils/cart";
 
 export default function CartDrawer({ onClose }) {
   // Giỏ trượt và trang Cart cùng đọc/sửa store, không giữ hai bản dữ liệu riêng.
   const cart = useCartStore((state) => state.cart);
+  const loading = useCartStore((state) => state.loading);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
 
@@ -34,7 +36,9 @@ export default function CartDrawer({ onClose }) {
 
       {/* Dùng lại dòng món và bộ số lượng giống trang Cart để thao tác nhất quán. */}
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
-        {cart.length === 0 ? (
+        {loading && cart.length === 0 ? (
+          <LoadingState message="Loading your cart..." className="py-16" />
+        ) : cart.length === 0 ? (
           <div className="space-y-4 py-16 text-center">
             <ShoppingBag size={40} aria-hidden="true" className="mx-auto text-[var(--text-muted)]" />
             <p className="text-sm font-bold text-[var(--text-secondary)]">

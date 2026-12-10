@@ -9,6 +9,8 @@ import {
   Shield,
 } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 const ADMIN_CATALOG_MENU = [
   { id: "products", name: "Products Management", path: "/admin/product" },
@@ -23,11 +25,14 @@ export default function AdminNavigationBar() {
 
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
+  const { pending: loggingOut, run: runLogout } = useSubmitLock();
 
   const handleLogout = async () => {
-    await logout();
-    setIsMobileMenuOpen(false);
-    navigate("/auth/login");
+    await runLogout(async () => {
+      await logout();
+      setIsMobileMenuOpen(false);
+      navigate("/auth/login");
+    });
   };
 
   const isPathActive = (path) => {
@@ -149,14 +154,17 @@ export default function AdminNavigationBar() {
                   {user?.role_name || "Admin"}
                 </span>
               </div>
-              <button
+              <LoadingButton
                 type="button"
+                loading={loggingOut}
+                loadingText="Logging out..."
+                spinnerSize={15}
+                icon={<LogOut size={15} />}
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-divider)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
               >
-                <LogOut size={15} />
                 <span>Logout</span>
-              </button>
+              </LoadingButton>
             </div>
 
             {/* Mobile Menu Toggle */}
@@ -247,13 +255,17 @@ export default function AdminNavigationBar() {
                   {user?.role_name || "Admin"}
                 </span>
               </div>
-              <button
+              <LoadingButton
                 type="button"
+                loading={loggingOut}
+                loadingText="Logging out..."
+                spinnerSize={18}
+                icon={<LogOut size={18} />}
                 onClick={handleLogout}
                 className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
               >
-                <LogOut size={18} /> Logout
-              </button>
+                Logout
+              </LoadingButton>
             </div>
           </div>
         </div>

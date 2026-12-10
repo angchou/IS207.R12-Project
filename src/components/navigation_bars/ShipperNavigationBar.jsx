@@ -3,6 +3,8 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Menu as MenuIcon, X, Bike, LogOut } from "lucide-react";
 import { useAuthStore } from "../../store/useAuthStore";
 import { useShipperOrderStore } from "../../store/useShipperOrderStore";
+import { useSubmitLock } from "../../hooks/useSubmitLock";
+import LoadingButton from "../common/LoadingButton";
 
 export default function ShipperNavigationBar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -12,6 +14,7 @@ export default function ShipperNavigationBar() {
   const user = useAuthStore((state) => state.user);
   const logout = useAuthStore((state) => state.logout);
   const resetStore = useShipperOrderStore((state) => state.resetStore);
+  const { pending: loggingOut, run: runLogout } = useSubmitLock();
 
   const activeShipper = user || {
     account_id: 0,
@@ -19,10 +22,12 @@ export default function ShipperNavigationBar() {
   };
 
   const handleLogout = async () => {
-    await logout();
-    resetStore();
-    setIsMobileMenuOpen(false);
-    navigate("/auth/login");
+    await runLogout(async () => {
+      await logout();
+      resetStore();
+      setIsMobileMenuOpen(false);
+      navigate("/auth/login");
+    });
   };
 
   const isPathActive = (path) => {
@@ -105,14 +110,17 @@ export default function ShipperNavigationBar() {
                   #{activeShipper.account_id}
                 </span>
               </div>
-              <button
+              <LoadingButton
                 type="button"
+                loading={loggingOut}
+                loadingText="Logging out..."
+                spinnerSize={15}
+                icon={<LogOut size={15} />}
                 onClick={handleLogout}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-divider)] px-4 py-2 text-xs font-bold text-[var(--text-secondary)] transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
               >
-                <LogOut size={15} />
                 <span>Logout</span>
-              </button>
+              </LoadingButton>
             </div>
 
             {/* Mobile Menu Toggle */}
@@ -183,13 +191,17 @@ export default function ShipperNavigationBar() {
                   #{activeShipper.account_id}
                 </span>
               </div>
-              <button
+              <LoadingButton
                 type="button"
+                loading={loggingOut}
+                loadingText="Logging out..."
+                spinnerSize={18}
+                icon={<LogOut size={18} />}
                 onClick={handleLogout}
                 className="w-full flex items-center justify-center gap-2 px-5 py-3 border-2 border-[var(--border-divider)] text-[var(--text-primary)] rounded-full font-bold transition-colors hover:border-[var(--btn-primary-default)] hover:text-[var(--btn-primary-default)] cursor-pointer"
               >
-                <LogOut size={18} /> Logout
-              </button>
+                Logout
+              </LoadingButton>
             </div>
           </div>
         </div>

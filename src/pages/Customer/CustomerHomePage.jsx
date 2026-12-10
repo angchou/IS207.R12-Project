@@ -8,6 +8,7 @@ import ComboDetailModal from "../../components/customer/ComboDetailModal";
 import CustomizerModal from "../../components/customer/CustomizerModal";
 import HeroSection from "../../components/common/HeroSection";
 import CartDrawer from "../../components/customer/CartDrawer";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -121,14 +122,7 @@ export default function CustomerHomePage() {
           </div>
 
           {loading && combos.length === 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {[1, 2, 3].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-80 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
-                />
-              ))}
-            </div>
+            <LoadingState framed message="Loading combo deals..." />
           ) : (
             <>
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
@@ -189,14 +183,7 @@ export default function CustomerHomePage() {
         </div>
 
         {loading && products.length === 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {[1, 2, 3, 4, 5, 6].map((idx) => (
-              <div
-                key={idx}
-                className="h-96 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
-              />
-            ))}
-          </div>
+          <LoadingState framed message="Loading menu items..." />
         ) : (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">

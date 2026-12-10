@@ -18,6 +18,7 @@ import {
 import AdminKpiCard from "../../components/admin/AdminKpiCard";
 import AccountTableRow from "../../components/admin/AccountTableRow";
 import AccountFormModal from "../../components/admin/AccountFormModal";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useDebounce } from "../../hooks/useDebounce";
 import {
@@ -364,11 +365,8 @@ export default function AdminEmployeePage() {
               >
                 {loading && accounts.length === 0 ? (
                   <tr>
-                    <td
-                      colSpan={5}
-                      className="px-6 py-12 text-center text-xs font-medium text-[var(--text-muted)]"
-                    >
-                      Loading staff accounts...
+                    <td colSpan={5} className="p-0">
+                      <LoadingState message="Loading staff accounts..." size={22} />
                     </td>
                   </tr>
                 ) : accounts.length > 0 ? (

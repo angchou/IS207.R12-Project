@@ -14,6 +14,7 @@ import AdminKpiCard from "../../components/admin/AdminKpiCard";
 import ComboTableRow from "../../components/admin/ComboTableRow";
 import ComboMobileCard from "../../components/admin/ComboMobileCard";
 import ComboFormModal from "../../components/admin/ComboFormModal";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -55,6 +56,7 @@ export default function AdminComboPage() {
   const combos = useAdminCatalogStore((s) => s.combos);
   const comboDetails = useAdminCatalogStore((s) => s.comboDetails);
   const products = useAdminCatalogStore((s) => s.products);
+  const loading = useAdminCatalogStore((s) => s.loading);
   const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const addCombo = useAdminCatalogStore((s) => s.addCombo);
   const updateCombo = useAdminCatalogStore((s) => s.updateCombo);
@@ -353,8 +355,18 @@ export default function AdminComboPage() {
                   <th className="px-6 py-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-light)] text-sm">
-                {paginatedCombos.length > 0 ? (
+              <tbody
+                className={`divide-y divide-[var(--border-light)] text-sm transition-opacity ${
+                  loading && paginatedCombos.length > 0 ? "opacity-60" : ""
+                }`}
+              >
+                {loading && combos.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="p-0">
+                      <LoadingState message="Loading combos..." size={22} />
+                    </td>
+                  </tr>
+                ) : paginatedCombos.length > 0 ? (
                   paginatedCombos.map((combo) => (
                     <ComboTableRow
                       key={combo.combo_id}
@@ -381,8 +393,14 @@ export default function AdminComboPage() {
           </div>
 
           {/* Danh sách thẻ combo (điện thoại, nhỏ hơn md) */}
-          <div className="md:hidden divide-y divide-[var(--border-light)]">
-            {paginatedCombos.length > 0 ? (
+          <div
+            className={`md:hidden divide-y divide-[var(--border-light)] transition-opacity ${
+              loading && paginatedCombos.length > 0 ? "opacity-60" : ""
+            }`}
+          >
+            {loading && combos.length === 0 ? (
+              <LoadingState message="Loading combos..." size={22} />
+            ) : paginatedCombos.length > 0 ? (
               paginatedCombos.map((combo) => (
                 <ComboMobileCard
                   key={combo.combo_id}

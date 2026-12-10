@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, ChevronRight, ShoppingBag } from "lucide-react";
 import { Link } from "react-router-dom";
 import TopHeader from "../../components/common/TopHeader";
+import LoadingState from "../../components/common/LoadingState";
 import CartItem from "../../components/customer/CartItem";
 import { useCartStore } from "../../store/useCartStore";
 import {
@@ -12,6 +13,7 @@ import {
 export default function CustomerCartPage() {
   // 1. Lấy cùng một giỏ với Home, Menu, CartDrawer và số đếm trên thanh menu.
   const cart = useCartStore((state) => state.cart);
+  const loading = useCartStore((state) => state.loading);
   const updateQuantity = useCartStore((state) => state.updateQuantity);
   const removeItem = useCartStore((state) => state.removeItem);
 
@@ -65,7 +67,9 @@ export default function CustomerCartPage() {
           </Link>
         </div>
 
-        {cart.length === 0 ? (
+        {loading && cart.length === 0 ? (
+          <LoadingState framed message="Loading your cart..." />
+        ) : cart.length === 0 ? (
           /* 4. Giỏ chưa có món hoặc vừa xóa món cuối: hướng khách trở lại Menu. */
           <section className="border-2 border-dashed border-[var(--border-divider)] bg-[var(--bg-surface)] px-6 py-16 text-center shadow-[var(--shadow-sm)] sm:py-20">
             <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--btn-primary-default)]">

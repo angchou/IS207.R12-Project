@@ -36,6 +36,7 @@ import {
 import OrderProgressStepper from "../../components/shipper/OrderProgressStepper";
 import OrderItemsList from "../../components/shipper/OrderItemsList";
 import LoadingButton from "../../components/common/LoadingButton";
+import LoadingState from "../../components/common/LoadingState";
 import { useSubmitLock } from "../../hooks/useSubmitLock";
 
 const DETAIL_TABS = [
@@ -50,6 +51,7 @@ export default function ShipperOrderDetailPage() {
 
   const user = useAuthStore((state) => state.user);
   const myAcceptedOrders = useShipperOrderStore((state) => state.myOrders);
+  const loading = useShipperOrderStore((state) => state.loading);
   const submittingOrderId = useShipperOrderStore(
     (state) => state.submittingOrderId,
   );
@@ -232,7 +234,9 @@ export default function ShipperOrderDetailPage() {
             </span>
           </div>
 
-          {myAcceptedOrders.length === 0 ? (
+          {loading && myAcceptedOrders.length === 0 ? (
+            <LoadingState message="Loading your accepted orders..." size={20} />
+          ) : myAcceptedOrders.length === 0 ? (
             <div className="p-4 text-center space-y-2">
               <p className="text-xs font-bold text-[var(--text-secondary)]">
                 No accepted orders for @{activeShipper.username} (delivery_id #
@@ -282,7 +286,9 @@ export default function ShipperOrderDetailPage() {
         </div>
 
         {/* Main Order Cockpit */}
-        {selectedOrder && (
+        {!selectedOrder && loading ? (
+          <LoadingState framed message="Loading order details..." />
+        ) : selectedOrder ? (
           <div className="bg-[var(--bg-surface)] border-2 border-[var(--border-light)] shadow-[var(--shadow-md)]">
             {/* Error Banner if API status update failed */}
             {statusError && (
@@ -734,7 +740,7 @@ export default function ShipperOrderDetailPage() {
               )}
             </div>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

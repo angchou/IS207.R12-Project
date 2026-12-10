@@ -6,6 +6,7 @@ import ComboCard from "../../components/customer/ComboCard";
 import ComboDetailModal from "../../components/customer/ComboDetailModal";
 import CustomizerModal from "../../components/customer/CustomizerModal";
 import CartDrawer from "../../components/customer/CartDrawer";
+import LoadingState from "../../components/common/LoadingState";
 import Pagination from "../../components/common/Pagination";
 import { useClientPagination } from "../../hooks/useClientPagination";
 import {
@@ -254,14 +255,7 @@ export default function CustomerMenuPage() {
           </div>
 
           {loading && products.length === 0 && combos.length === 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {[1, 2, 3, 4, 5, 6].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-96 animate-pulse border-2 border-[var(--border-light)] bg-[var(--bg-surface)]"
-                />
-              ))}
-            </div>
+            <LoadingState framed message="Loading menu & combos..." />
           ) : isCompletelyEmpty ? (
             <div className="text-center py-20 bg-[var(--bg-surface)] border-2 border-dashed border-[var(--border-light)] rounded-xl">
               <p className="text-xl font-black text-[var(--text-secondary)] uppercase mb-2">

@@ -11,6 +11,7 @@ import {
   Truck,
   FileText,
 } from "lucide-react";
+import LoadingState from "../common/LoadingState";
 import Pagination from "../common/Pagination";
 import { scrollToSectionTop } from "../../utils/scroll";
 
@@ -178,11 +179,8 @@ export default function AdminRecentOrdersTable({
           >
             {loading && displayedOrders.length === 0 ? (
               <tr>
-                <td
-                  colSpan={7}
-                  className="px-6 py-10 text-center text-xs font-medium text-[var(--text-muted)]"
-                >
-                  Loading store orders...
+                <td colSpan={7} className="p-0">
+                  <LoadingState message="Loading store orders..." size={22} />
                 </td>
               </tr>
             ) : displayedOrders.length > 0 ? (

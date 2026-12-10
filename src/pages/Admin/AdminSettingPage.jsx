@@ -29,6 +29,7 @@ import BannerPreviewModal, {
   BannerLivePreview,
 } from "../../components/admin/BannerPreviewModal";
 import LoadingButton from "../../components/common/LoadingButton";
+import LoadingState from "../../components/common/LoadingState";
 import { useSubmitLock } from "../../hooks/useSubmitLock";
 
 const DEFAULT_DRAFT = {
@@ -80,6 +81,7 @@ export default function AdminSettingPage() {
   const products = useAdminCatalogStore((s) => s.products);
   const combos = useAdminCatalogStore((s) => s.combos);
   const productCategories = useAdminCatalogStore((s) => s.productCategories);
+  const catalogLoading = useAdminCatalogStore((s) => s.loading);
   const fetchAdminCatalog = useAdminCatalogStore((s) => s.fetchAdminCatalog);
   const invalidateCatalog = useCatalogStore((s) => s.invalidateCatalog);
 
@@ -681,10 +683,17 @@ export default function AdminSettingPage() {
                 />
               ))}
 
-              {filteredCombos.length === 0 && filteredProducts.length === 0 && (
-                <div className="py-10 text-center text-xs text-[var(--text-muted)]">
-                  No menu items or combos match your search.
-                </div>
+              {catalogLoading &&
+              products.length === 0 &&
+              combos.length === 0 ? (
+                <LoadingState message="Loading menu items & combos..." size={20} />
+              ) : (
+                filteredCombos.length === 0 &&
+                filteredProducts.length === 0 && (
+                  <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+                    No menu items or combos match your search.
+                  </div>
+                )
               )}
             </div>
           </div>
