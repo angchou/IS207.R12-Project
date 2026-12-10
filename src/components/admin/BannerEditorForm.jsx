@@ -32,7 +32,10 @@ export default function BannerEditorForm({
   onSave,
 }) {
   return (
-    <div className="lg:col-span-7 bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-md)] p-6 sm:p-8 space-y-6">
+    <div
+      data-enter-scope
+      className="lg:col-span-7 bg-[var(--bg-surface)] border-2 border-[var(--border-divider)] shadow-[var(--shadow-md)] p-6 sm:p-8 space-y-6"
+    >
       <div className="flex items-center justify-between border-b border-[var(--border-light)] pb-4">
         <div>
           <h3 className="text-xl font-black uppercase text-[var(--text-primary)]">

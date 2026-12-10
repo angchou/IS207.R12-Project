@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route } from "react-router-dom";
 import { useRouteSeo } from "./hooks/useRouteSeo";
+import { useEnterNextField } from "./hooks/useEnterNextField";
 
 // Lazy-loaded layouts & pages for fast initial load (route-based code splitting)
 const AuthLayout = lazy(() => import("./layouts/AuthLayout"));
@@ -63,6 +64,7 @@ function PageLoader() {
 
 function App() {
   useRouteSeo();
+  useEnterNextField();
 
   return (
     <Suspense fallback={<PageLoader />}>
